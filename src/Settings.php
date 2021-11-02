@@ -7,8 +7,6 @@
 
 namespace Mihdan\IndexNow;
 
-use WP_Plugin_Install_List_Table;
-
 /**
  * Class Settings.
  */
@@ -27,6 +25,10 @@ class Settings {
 	 */
 	public function __construct( WPOSA $wposa ) {
 		$this->wposa = $wposa;
+	}
+
+	public function setup_hooks() {
+		add_action( 'admin_init', [ $this, 'setup_fields' ], 1 );
 	}
 
 	/**
