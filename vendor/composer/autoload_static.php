@@ -4,9 +4,17 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit91c2960341022d28bbdd28f270e7b5cf
+class ComposerStaticInitda422aeac1f8d2bde1d9ee4ac500f738
 {
     public static $prefixLengthsPsr4 = array (
+        'W' => 
+        array (
+            'WhichBrowser\\' => 13,
+        ),
+        'P' => 
+        array (
+            'Psr\\Cache\\' => 10,
+        ),
         'M' => 
         array (
             'Mihdan\\IndexNow\\' => 16,
@@ -14,6 +22,15 @@ class ComposerStaticInit91c2960341022d28bbdd28f270e7b5cf
     );
 
     public static $prefixDirsPsr4 = array (
+        'WhichBrowser\\' => 
+        array (
+            0 => __DIR__ . '/..' . '/whichbrowser/parser/src',
+            1 => __DIR__ . '/..' . '/whichbrowser/parser/tests/src',
+        ),
+        'Psr\\Cache\\' => 
+        array (
+            0 => __DIR__ . '/..' . '/psr/cache/src',
+        ),
         'Mihdan\\IndexNow\\' => 
         array (
             0 => __DIR__ . '/../..' . '/src',
@@ -27,9 +44,9 @@ class ComposerStaticInit91c2960341022d28bbdd28f270e7b5cf
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit91c2960341022d28bbdd28f270e7b5cf::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit91c2960341022d28bbdd28f270e7b5cf::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInit91c2960341022d28bbdd28f270e7b5cf::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInitda422aeac1f8d2bde1d9ee4ac500f738::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInitda422aeac1f8d2bde1d9ee4ac500f738::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInitda422aeac1f8d2bde1d9ee4ac500f738::$classMap;
 
         }, null, ClassLoader::class);
     }
