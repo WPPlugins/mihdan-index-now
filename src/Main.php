@@ -9,6 +9,7 @@ namespace Mihdan\IndexNow;
 
 use Mihdan\IndexNow\Views\Log;
 use WP;
+use WP_Comment;
 use WP_Post;
 use WP_List_Table;
 
@@ -62,6 +63,21 @@ class Main {
 	];
 
 	/**
+	 * White list of bots.
+	 *
+	 * @var string[]
+	 */
+	private $bots = [
+		'Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)',
+		'Mozilla/5.0 (compatible; YandexAccessibilityBot/3.0; +http://yandex.com/bots)',
+		'Mozilla/5.0 (compatible; YandexMetrika/2.0; +http://yandex.com/bots yabs01)',
+		'Mozilla/5.0 (compatible; Linux x86_64; Mail.RU_Bot/Img/2.0; +http://go.mail.ru/help/robots)',
+		'Mozilla/5.0 (compatible; Linux x86_64; Mail.RU_Bot/2.0; +http://go.mail.ru/help/robots)',
+		'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+		'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+	];
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Logger   $logger Logger instnace.
@@ -79,14 +95,31 @@ class Main {
 	 * Setup hooks.
 	 */
 	public function setup_hooks() {
-		add_action( 'transition_post_status', [ $this, 'maybe_do_pings' ], 10, 3 );
+		add_action( 'transition_post_status', [ $this, 'ping_on_post_update' ], 10, 3 );
+		add_action( 'wp_insert_comment', [ $this, 'ping_on_insert_comment' ], 10, 2 );
 		add_action( 'parse_request', [ $this, 'set_virtual_key_file' ] );
 		add_filter( 'plugin_action_links', [ $this, 'add_settings_link' ], 10, 2 );
 		add_action( 'admin_menu', [ $this, 'add_log_menu_page' ] );
-
+		add_action( 'template_redirect', [ $this, 'parse_incoming_request' ] );
 		add_filter( 'set_screen_option_logs_per_page', [ $this, 'set_screen_option' ], 10, 3 );
-
+		add_action( 'after_delete_post', [ $this, 'maybe_delete_log_entries' ], 10, 2 );
 		register_activation_hook( MIHDAN_INDEX_NOW_FILE, [ $this, 'activate_plugin' ] );
+	}
+
+	/**
+	 * Delete log entries fired when on post delete.
+	 *
+	 * @param int     $post_id Post ID.
+	 * @param WP_Post $post    Instance of WP_Post.
+	 */
+	public function maybe_delete_log_entries( int $post_id, WP_Post $post ) {
+		global $wpdb;
+
+		$wpdb->delete( Logger::get_table_name(), [ 'post_id' => $post_id ] );
+	}
+
+	public function ping_on_insert_comment( int $id, WP_Comment $comment ) {
+		$this->maybe_do_ping( $comment->comment_post_ID );
 	}
 
 	/**
@@ -133,6 +166,11 @@ class Main {
 	 * Add log menu page for dashboard.
 	 */
 	public function add_log_menu_page() {
+
+		if ( ! $this->is_logging_enabled() ) {
+			return;
+		}
+
 		$hook = add_submenu_page(
 			MIHDAN_INDEX_NOW_SLUG,
 			'Log',
@@ -203,11 +241,43 @@ class Main {
 		if ( $wp->request !== $api_key . '.txt' ) {
 			return;
 		}
+
+		$log_types = $this->get_log_types();
+
+		if ( ! empty( $log_types['key'] ) && in_array( $this->get_user_agent(), $this->get_bots(), true ) ) {
+			$data = [
+				'post_id'       => 0,
+				'status_code'   => 200,
+				'search_engine' => $this->get_search_engine(),
+				'direction'     => 'incoming',
+			];
+
+			$this->logger->debug( __( 'Бот проверил файл ключа', 'mihdan-index-now' ), $data );
+		}
+
 		header( 'Content-Type: text/plain' );
 		header( 'X-Robots-Tag: noindex' );
 		status_header( 200 );
 		echo esc_html( $api_key );
 		die;
+	}
+
+	/**
+	 * Get white list of bots.
+	 *
+	 * @return string[]
+	 */
+	private function get_bots(): array {
+		return $this->bots;
+	}
+
+	/**
+	 * Get user agent of browser/bot.
+	 *
+	 * @return mixed|string
+	 */
+	private function get_user_agent(): string {
+		return $_SERVER['HTTP_USER_AGENT'] ?? '';
 	}
 
 	/**
@@ -219,7 +289,7 @@ class Main {
 	 *
 	 * @link https://yandex.ru/dev/webmaster/doc/dg/reference/host-recrawl-post.html
 	 */
-	public function maybe_do_pings( $new_status, $old_status, WP_Post $post ) {
+	public function ping_on_post_update( $new_status, $old_status, WP_Post $post ) {
 
 		if ( $new_status !== 'publish' ) {
 			return;
@@ -233,6 +303,12 @@ class Main {
 			return;
 		}
 
+		$this->maybe_do_ping( $post->ID );
+	}
+
+	private function maybe_do_ping( int $post_id ) {
+		$post = get_post( $post_id );
+
 		$post_types = (array) $this->settings->wposa->get_option( 'post_types', MIHDAN_INDEX_NOW_PREFIX . '_general' );
 
 		if ( ! in_array( $post->post_type, $post_types, true ) ) {
@@ -240,13 +316,19 @@ class Main {
 		}
 
 		$search_engines = $this->get_search_engines();
-		$search_engine  = $this->settings->wposa->get_option( 'search_engine', MIHDAN_INDEX_NOW_PREFIX . '_general', [] );
+		$search_engine  = $this->get_search_engine();
 
 		if ( ! isset( $search_engines[ $search_engine ] ) ) {
 			return;
 		}
 
-		$this->do_ping( $search_engine, $search_engines[ $search_engine ]['url'], $post );
+		if ( $this->is_index_now_enabled() ) {
+			$this->do_ping( $search_engine, $search_engines[ $search_engine ]['url'], $post );
+		}
+
+		if ( $this->is_yandex_webmaster_enabled() ) {
+			$this->yandex_webmaster_ping( $post );
+		}
 	}
 
 	/**
@@ -274,6 +356,26 @@ class Main {
 	 */
 	private function get_search_engines() {
 		return $this->search_engines;
+	}
+
+	private function get_search_engine() {
+		return $this->settings->wposa->get_option( 'search_engine', 'general', 'yandex' );
+	}
+
+	private function is_index_now_enabled(): bool {
+		return $this->settings->wposa->get_option( 'enable', 'general', 'on' ) === 'on';
+	}
+
+	private function is_yandex_webmaster_enabled(): bool {
+		return $this->settings->wposa->get_option( 'enable', 'yandex_webmaster', 'off' ) === 'on';
+	}
+
+	private function is_logging_enabled(): bool {
+		return $this->settings->wposa->get_option( 'enable', 'logs', 'on' ) === 'on';
+	}
+
+	private function get_log_types(): array {
+		return $this->settings->wposa->get_option( 'types', 'logs', ['ping'] );
 	}
 
 	/**
@@ -320,10 +422,70 @@ class Main {
 			$message = 'OK';
 			$this->logger->debug( $message, $data );
 		} else {
-			$message = $translate[ $body['message'] ] ?? $body['message'];
+			$message = $body['message'] ?? '';
+			$message = $translate[ $message ] ?? $message;
 			$this->logger->error( $message, $data );
 		}
 
 		return true;
+	}
+
+	/**
+	 * Parse incoming request.
+	 */
+	public function parse_incoming_request() {
+
+		$log_types = $this->get_log_types();
+
+		if ( ! isset( $log_types['url'] ) || ! in_array( $this->get_user_agent(), $this->get_bots(), true ) ) {
+			return;
+		}
+
+		$actual_link = ( is_ssl() ? "https" : "http" ) . "://{$_SERVER['HTTP_HOST']}{$_SERVER['REQUEST_URI']}";
+		$post_id     = url_to_postid( $actual_link );
+
+		if ( $post_id === 0 ) {
+			return;
+		}
+
+		$data = [
+			'post_id'       => $post_id,
+			'status_code'   => 200,
+			'search_engine' => 'yandex',
+			'direction'     => 'incoming',
+		];
+
+		$this->logger->debug( 'Бот запросил страницу<br>' . $this->get_user_agent(), $data );
+	}
+
+	/**
+	 * Yandex Eebmaster ping.
+	 *
+	 * @param WP_Post $post WP_Post unstance.
+	 *
+	 * @link https://yandex.com/dev/webmaster/doc/dg/reference/host-recrawl-post.html
+	 */
+	public function yandex_webmaster_ping( WP_Post $post ) {
+		$user_id = $this->settings->wposa->get_option( 'user_id', 'yandex_webmaster' );
+		$host_id = $this->settings->wposa->get_option( 'host_id', 'yandex_webmaster' );
+		$token   = $this->settings->wposa->get_option( 'token', 'yandex_webmaster' );
+
+		$url = 'https://api.webmaster.yandex.net/v4/user/%s/hosts/%s/recrawl/queue';
+		$url = sprintf( $url, $user_id, $host_id );
+
+		$args = array(
+			'timeout' => 30,
+			'headers' => array(
+				'Authorization' => 'OAuth ' . $token,
+				'Content-Type'  => 'application/json',
+			),
+			'body'    => wp_json_encode(
+				array(
+					'url' => get_permalink( $post->ID ),
+				)
+			),
+		);
+
+		$response = wp_remote_post( $url, $args );
 	}
 }
