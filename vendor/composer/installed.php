@@ -1,22 +1,22 @@
 <?php return array(
     'root' => array(
-        'pretty_version' => '1.2.0.2',
-        'version' => '1.2.0.2',
+        'pretty_version' => '2.0.0',
+        'version' => '2.0.0.0',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
-        'reference' => '212854fb1fcd8652e07986bd8c2fd9df695791e0',
+        'reference' => '081aade77935f4517123c87eb6a3d382376a3abf',
         'name' => 'mihdan/index-now',
         'dev' => false,
     ),
     'versions' => array(
         'mihdan/index-now' => array(
-            'pretty_version' => '1.2.0.2',
-            'version' => '1.2.0.2',
+            'pretty_version' => '2.0.0',
+            'version' => '2.0.0.0',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
-            'reference' => '212854fb1fcd8652e07986bd8c2fd9df695791e0',
+            'reference' => '081aade77935f4517123c87eb6a3d382376a3abf',
             'dev_requirement' => false,
         ),
         'psr/cache' => array(
@@ -26,6 +26,24 @@
             'install_path' => __DIR__ . '/../psr/cache',
             'aliases' => array(),
             'reference' => 'd11b50ad223250cf17b86e38383413f5a6764bf8',
+            'dev_requirement' => false,
+        ),
+        'psr/log' => array(
+            'pretty_version' => '1.1.4',
+            'version' => '1.1.4.0',
+            'type' => 'library',
+            'install_path' => __DIR__ . '/../psr/log',
+            'aliases' => array(),
+            'reference' => 'd49695b909c3b7628b6289db5479a1c204601f11',
+            'dev_requirement' => false,
+        ),
+        'rdlowrey/auryn' => array(
+            'pretty_version' => 'v1.4.4',
+            'version' => '1.4.4.0',
+            'type' => 'library',
+            'install_path' => __DIR__ . '/../rdlowrey/auryn',
+            'aliases' => array(),
+            'reference' => 'dae57592229d313b59414a2c8334e61e6eb00928',
             'dev_requirement' => false,
         ),
         'whichbrowser/parser' => array(

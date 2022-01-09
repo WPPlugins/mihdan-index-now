@@ -8,7 +8,7 @@
  * @package WPOSA
  */
 
-namespace Mihdan\IndexNow;
+namespace Mihdan\IndexNow\Views;
 
 /**
  * WP_OSA.
@@ -35,6 +35,14 @@ class WPOSA {
 		'label'    => [
 			'for' => true,
 		],
+		'select'   => [
+			'class' => true,
+			'name'  => true,
+			'id'    => true,
+		],
+		'option'   => [
+			'value' => true,
+		],
 		'div'      => [
 			'id'    => true,
 			'style' => true,
@@ -47,6 +55,7 @@ class WPOSA {
 			'style'   => true,
 			'title'   => true,
 			'onclick' => true,
+			'target'  => true,
 		],
 		'img'      => [
 			'src' => true,
@@ -345,7 +354,7 @@ class WPOSA {
 			// Deals with sections description.
 			if ( isset( $section['desc'] ) && ! empty( $section['desc'] ) ) {
 				// Build HTML.
-				$section['desc'] = '<div class="inside">' . wp_kses( $section['desc'], self::ALLOWED_HTML ) . '</div>';
+				$section['desc'] = '<div class="inside wposa-section-description">' . wp_kses( $section['desc'], self::ALLOWED_HTML ) . '</div>';
 
 				// Create the callback for description.
 				$callback = function() use ( $section ) {
@@ -626,6 +635,24 @@ class WPOSA {
 	}
 
 	/**
+	 * Displays a iOS switch checkbox for a settings field
+	 *
+	 * @param array $args settings field args
+	 */
+	function callback_switch( $args ) {
+
+		$value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
+		$html  = '<fieldset>';
+		$html .= sprintf( '<label for="wposa-%1$s[%2$s]">', $args['section'], $args['id'] );
+		$html .= sprintf( '<input type="hidden" name="%1$s[%2$s]" value="off" />', $args['section'], $args['id'] );
+		$html .= sprintf( '<input type="checkbox" class="wposa-field wposa-field--switch" id="wposa-%1$s[%2$s]" name="%1$s[%2$s]" value="on" %3$s />', $args['section'], $args['id'], checked( $value, 'on', false ) );
+		$html .= sprintf( '%1$s</label>', $args['desc'] );
+		$html .= '</fieldset>';
+
+		echo wp_kses( $html, self::ALLOWED_HTML );
+	}
+
+	/**
 	 * Displays a multicheckbox a settings field
 	 *
 	 * @param array $args settings field args
@@ -879,7 +906,15 @@ class WPOSA {
 		$html = '<h2 class="nav-tab-wrapper">';
 
 		foreach ( $this->sections_array as $tab ) {
-			$html .= sprintf( '<a href="#%1$s" class="nav-tab" id="%1$s-tab">%2$s</a>', $tab['id'], $tab['title'] );
+			if ( isset( $tab['disabled'] ) && $tab['disabled'] === true ) {
+				if ( isset( $tab['badge'] ) ) {
+					$html .= sprintf( '<span class="nav-tab wposa-nav-tab wposa-nav-tab--disabled" id="%1$s-tab">%2$s <span class="wposa-badge">%3$s</span></span>', $tab['id'], $tab['title'], $tab['badge'] );
+				} else {
+					$html .= sprintf( '<span class="nav-tab wposa-nav-tab wposa-nav-tab--disabled" id="%1$s-tab">%2$s</span>', $tab['id'], $tab['title'] );
+				}
+			} else {
+				$html .= sprintf( '<a href="#%1$s" class="nav-tab" id="%1$s-tab">%2$s</a>', $tab['id'], $tab['title'] );
+			}
 		}
 
 		$html .= '</h2>';
@@ -934,7 +969,7 @@ class WPOSA {
 	private function show_help_tab_toggle( $tab_id, $tab_icon = '?' ) {
 		ob_start();
 		?>
-		<a title="<?php echo esc_attr__( 'Show help tab', 'mihdan-index-now' ); ?>" class="wpsa-help-tab-toggle" data-tab="<?php echo esc_attr( $tab_id ); ?>"><?php echo esc_html( $tab_icon ); ?></a>
+		<a title="<?php echo esc_attr__( 'Click to show Help tab', 'mihdan-index-now' ); ?>" class="wpsa-help-tab-toggle" data-tab="<?php echo esc_attr( $tab_id ); ?>"><?php echo esc_html( $tab_icon ); ?></a>
 		<?php
 		return ob_get_clean();
 	}
@@ -958,7 +993,10 @@ class WPOSA {
 						const $this = $(this);
 						const tab = '#tab-link-<?php echo esc_js( MIHDAN_INDEX_NOW_PREFIX ); ?>_' + $this.data('tab');
 
-						$show_settings_toggler.trigger('click');
+						if ( $show_settings_toggler.attr('aria-expanded') === 'false' ) {
+							$show_settings_toggler.trigger('click');
+						}
+
 						$(tab).find('a').trigger('click');
 					}
 				);
@@ -1060,7 +1098,7 @@ class WPOSA {
 
 		</script>
 
-		<style type="text/css">
+		<style>
 			/** WordPress 3.8 Fix **/
 			.form-table th {
 				padding: 20px 10px;
@@ -1099,9 +1137,11 @@ class WPOSA {
 				cursor: help;
 				font-size: 12px;
 				vertical-align: text-bottom;
+				user-select: none;
 			}
 			.wrap--wposa {
 				display: flex;
+				gap: 20px;
 			}
 
 			.wrap-column--form {
@@ -1111,6 +1151,67 @@ class WPOSA {
 				flex-basis: 300px;
 			}
 
+			input.wposa-field--switch {
+				position: relative;
+				-webkit-appearance: none;
+				appearance: none;
+				outline: none;
+				width: 40px;
+				height: 20px;
+				background-color: #ffffff;
+				border: 1px solid #D9DADC;
+				border-radius: 50px;
+				box-shadow: inset -20px 0 0 0 #ffffff;
+			}
+
+			input.wposa-field--switch:before {
+				display: none !important;
+			}
+			input.wposa-field--switch:after {
+				content: "";
+				position: absolute;
+				top: 0;
+				left: 1px;
+				width: 18px;
+				height: 18px;
+				background-color: transparent;
+				border-radius: 50%;
+				box-shadow: 2px 0 6px rgba(0,0,0,0.2);
+				transition-property: left;
+				transition-duration: 3s;
+			}
+
+			input.wposa-field--switch:checked {
+				border-color: #135e96;
+				box-shadow: inset 20px 0 0 0 #135e96;
+			}
+
+			input.wposa-field--switch:checked:after {
+				left: auto;
+				right: 1px;
+				box-shadow: -2px 0px 3px rgba(0,0,0,0.05);
+			}
+
+			input.wposa-field--switch:hover:after {
+				/*box-shadow: 0 0 3px rgba(0,0,0,0.3);*/
+			}
+
+			.wposa-nav-tab {}
+			.wposa-nav-tab--disabled {
+				cursor: not-allowed;
+			}
+			.wposa-badge {
+				font-size: 0.8em;
+				background-color: #d63638;
+				color: #fff;
+				border-radius: 2px;
+				padding: 0 5px;
+				display: inline-block;
+				font-weight: normal;
+			}
+			.wposa-section-description {
+				max-width: 600px;
+			}
 			@media (max-width: 544px) {
 				.wrap--wposa {
 					flex-direction: column;
