@@ -1,11 +1,11 @@
 <?php return array(
     'root' => array(
-        'pretty_version' => '2.3.0',
-        'version' => '2.3.0.0',
+        'pretty_version' => '2.3.1',
+        'version' => '2.3.1.0',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
-        'reference' => '6ced33f03648e8dd038b354831e60cf636c0ede7',
+        'reference' => 'ca068edfd4f12868062b2ce20d39f39541af5ddf',
         'name' => 'mihdan/index-now',
         'dev' => false,
     ),
@@ -74,12 +74,12 @@
             'dev_requirement' => false,
         ),
         'mihdan/index-now' => array(
-            'pretty_version' => '2.3.0',
-            'version' => '2.3.0.0',
+            'pretty_version' => '2.3.1',
+            'version' => '2.3.1.0',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
-            'reference' => '6ced33f03648e8dd038b354831e60cf636c0ede7',
+            'reference' => 'ca068edfd4f12868062b2ce20d39f39541af5ddf',
             'dev_requirement' => false,
         ),
         'monolog/monolog' => array(
