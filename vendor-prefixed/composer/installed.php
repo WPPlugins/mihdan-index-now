@@ -1,11 +1,11 @@
 <?php return array(
     'root' => array(
-        'pretty_version' => '2.3.1',
-        'version' => '2.3.1.0',
+        'pretty_version' => '2.3.2',
+        'version' => '2.3.2.0',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
-        'reference' => 'ca068edfd4f12868062b2ce20d39f39541af5ddf',
+        'reference' => 'b55e359e94f3d51750e51a1429d421ade13aa07d',
         'name' => 'mihdan/index-now',
         'dev' => false,
     ),
@@ -29,12 +29,12 @@
             'dev_requirement' => false,
         ),
         'google/apiclient-services' => array(
-            'pretty_version' => 'v0.231.0',
-            'version' => '0.231.0.0',
+            'pretty_version' => 'v0.234.0',
+            'version' => '0.234.0.0',
             'type' => 'library',
             'install_path' => __DIR__ . '/../google/apiclient-services',
             'aliases' => array(),
-            'reference' => 'ec64bbf1d6af9475bee7b1ce4fc0ed8a0a8d8889',
+            'reference' => 'a448391ee97d4ee315fcabf023aa27a022ac5c54',
             'dev_requirement' => false,
         ),
         'google/auth' => array(
@@ -74,12 +74,12 @@
             'dev_requirement' => false,
         ),
         'mihdan/index-now' => array(
-            'pretty_version' => '2.3.1',
-            'version' => '2.3.1.0',
+            'pretty_version' => '2.3.2',
+            'version' => '2.3.2.0',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
-            'reference' => 'ca068edfd4f12868062b2ce20d39f39541af5ddf',
+            'reference' => 'b55e359e94f3d51750e51a1429d421ade13aa07d',
             'dev_requirement' => false,
         ),
         'monolog/monolog' => array(
@@ -110,12 +110,12 @@
             'dev_requirement' => false,
         ),
         'phpseclib/phpseclib' => array(
-            'pretty_version' => '3.0.12',
-            'version' => '3.0.12.0',
+            'pretty_version' => '3.0.13',
+            'version' => '3.0.13.0',
             'type' => 'library',
             'install_path' => __DIR__ . '/../phpseclib/phpseclib',
             'aliases' => array(),
-            'reference' => '89bfb45bd8b1abc3b37e910d57f5dbd3174f40fb',
+            'reference' => '1443ab79364eea48665fa8c09ac67f37d1025f7e',
             'dev_requirement' => false,
         ),
         'psr/cache' => array(
