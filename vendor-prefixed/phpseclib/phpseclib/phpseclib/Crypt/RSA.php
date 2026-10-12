@@ -10,7 +10,7 @@
  * <?php
  * include 'vendor/autoload.php';
  *
- * $private = \phpseclib3\Crypt\RSA::createKey();
+ * $private = Crypt\RSA::createKey();
  * $public = $private->getPublicKey();
  *
  * $plaintext = 'terrafrost';
@@ -26,7 +26,7 @@
  * <?php
  * include 'vendor/autoload.php';
  *
- * $private = \phpseclib3\Crypt\RSA::createKey();
+ * $private = Crypt\RSA::createKey();
  * $public = $private->getPublicKey();
  *
  * $plaintext = 'terrafrost';
@@ -45,8 +45,6 @@
  * decode an id-RSASSA-PSS key. For X.509 certificates the id-RSASSA-PSS
  * format is used by default (unless you change it up to use PKCS1 instead)
  *
- * @category  Crypt
- * @package   RSA
  * @author    Jim Wigginton <terrafrost@php.net>
  * @copyright 2009 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
@@ -55,18 +53,18 @@
 namespace Mihdan\IndexNow\Dependencies\phpseclib3\Crypt;
 
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Common\AsymmetricKey;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA\Formats\Keys\PSS;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA\PrivateKey;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA\PublicKey;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedAlgorithmException;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\BadConfigurationException;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\InconsistentSetupException;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA\Formats\Keys\PSS;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedAlgorithmException;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
 /**
  * Pure-PHP PKCS#1 compliant implementation of RSA.
  *
- * @package RSA
  * @author  Jim Wigginton <terrafrost@php.net>
- * @access  public
+ * @internal
  */
 abstract class RSA extends AsymmetricKey
 {
@@ -74,7 +72,6 @@ abstract class RSA extends AsymmetricKey
      * Algorithm Name
      *
      * @var string
-     * @access private
      */
     const ALGORITHM = 'RSA';
     /**
@@ -85,7 +82,6 @@ abstract class RSA extends AsymmetricKey
      *
      * @see self::setHash()
      * @see self::setMGFHash()
-     * @access public
      * @see self::encrypt()
      * @see self::decrypt()
      */
@@ -96,7 +92,6 @@ abstract class RSA extends AsymmetricKey
      * Although self::PADDING_OAEP / self::PADDING_PSS  offers more security, including PKCS#1 padding is necessary for purposes of backwards
      * compatibility with protocols (like SSH-1) written before OAEP's introduction.
      *
-     * @access public
      * @see self::encrypt()
      * @see self::decrypt()
      */
@@ -107,7 +102,6 @@ abstract class RSA extends AsymmetricKey
      * Although this method is not recommended it can none-the-less sometimes be useful if you're trying to decrypt some legacy
      * stuff, if you're trying to diagnose why an encrypted message isn't decrypting, etc.
      *
-     * @access public
      * @see self::encrypt()
      * @see self::decrypt()
      */
@@ -123,7 +117,6 @@ abstract class RSA extends AsymmetricKey
      * @see self::sign()
      * @see self::verify()
      * @see self::setHash()
-     * @access public
      */
     const SIGNATURE_PSS = 16;
     /**
@@ -132,7 +125,6 @@ abstract class RSA extends AsymmetricKey
      * @see self::sign()
      * @see self::verify()
      * @see self::setHash()
-     * @access public
      */
     const SIGNATURE_RELAXED_PKCS1 = 32;
     /**
@@ -141,77 +133,66 @@ abstract class RSA extends AsymmetricKey
      * @see self::sign()
      * @see self::verify()
      * @see self::setHash()
-     * @access public
      */
     const SIGNATURE_PKCS1 = 64;
     /**
      * Encryption padding mode
      *
      * @var int
-     * @access private
      */
     protected $encryptionPadding = self::ENCRYPTION_OAEP;
     /**
      * Signature padding mode
      *
      * @var int
-     * @access private
      */
     protected $signaturePadding = self::SIGNATURE_PSS;
     /**
      * Length of hash function output
      *
      * @var int
-     * @access private
      */
     protected $hLen;
     /**
      * Length of salt
      *
      * @var int
-     * @access private
      */
     protected $sLen;
     /**
      * Label
      *
      * @var string
-     * @access private
      */
     protected $label = '';
     /**
      * Hash function for the Mask Generation Function
      *
-     * @var \phpseclib3\Crypt\Hash
-     * @access private
+     * @var Hash
      */
     protected $mgfHash;
     /**
      * Length of MGF hash function output
      *
      * @var int
-     * @access private
      */
     protected $mgfHLen;
     /**
      * Modulus (ie. n)
      *
-     * @var \phpseclib3\Math\BigInteger
-     * @access private
+     * @var Math\BigInteger
      */
     protected $modulus;
     /**
      * Modulus length
      *
-     * @var \phpseclib3\Math\BigInteger
-     * @access private
+     * @var Math\BigInteger
      */
     protected $k;
     /**
      * Exponent (ie. e or d)
      *
-     * @var \phpseclib3\Math\BigInteger
-     * @access private
+     * @var Math\BigInteger
      */
     protected $exponent;
     /**
@@ -219,23 +200,20 @@ abstract class RSA extends AsymmetricKey
      *
      * @var int
      * @link http://en.wikipedia.org/wiki/65537_%28number%29
-     * @access private
      */
     private static $defaultExponent = 65537;
     /**
      * Enable Blinding?
      *
      * @var bool
-     * @access private
      */
     protected static $enableBlinding = \true;
     /**
-     * OpenSSL configuration file name.
+     * Enable automatic salt length determination
      *
-     * @see self::createKey()
-     * @var ?string
+     * @var bool
      */
-    protected static $configFile;
+    protected static $autoSaltLength = \true;
     /**
      * Smallest Prime
      *
@@ -247,15 +225,26 @@ abstract class RSA extends AsymmetricKey
      * a chance neither gmp nor OpenSSL are installed)
      *
      * @var int
-     * @access private
      */
     private static $smallestPrime = 4096;
+    /**
+     * Public Exponent
+     *
+     * @var Math\BigInteger
+     */
+    protected $publicExponent;
+    /**
+     * Forced Engine
+     *
+     * @var ?string
+     * @see parent::forceEngine()
+     */
+    protected static $forcedEngine = null;
     /**
      * Sets the public exponent for key generation
      *
      * This will be 65537 unless changed.
      *
-     * @access public
      * @param int $val
      */
     public static function setExponent($val)
@@ -267,7 +256,6 @@ abstract class RSA extends AsymmetricKey
      *
      * This will be 4096 unless changed.
      *
-     * @access public
      * @param int $val
      */
     public static function setSmallestPrime($val)
@@ -275,29 +263,23 @@ abstract class RSA extends AsymmetricKey
         self::$smallestPrime = $val;
     }
     /**
-     * Sets the OpenSSL config file path
-     *
-     * Set to the empty string to use the default config file
-     *
-     * @access public
-     * @param string $val
-     */
-    public static function setOpenSSLConfigPath($val)
-    {
-        self::$configFile = $val;
-    }
-    /**
      * Create a private key
      *
      * The public key can be extracted from the private key
      *
-     * @return RSA
-     * @access public
+     * @return PrivateKey
      * @param int $bits
      */
     public static function createKey($bits = 2048)
     {
         self::initialize_static_variables();
+        $class = new \ReflectionClass(static::class);
+        if ($class->isFinal()) {
+            throw new \RuntimeException('createKey() should not be called from final classes (' . static::class . ')');
+        }
+        if (self::$forcedEngine == 'libsodium' || self::$forcedEngine == 'OpenSSL' && !\function_exists('openssl_pkey_new')) {
+            throw new BadConfigurationException('Engine ' . self::$forcedEngine . ' is forced but unsupported for RSA');
+        }
         $regSize = $bits >> 1;
         // divide by two to see how many bits P and Q would be
         if ($regSize > self::$smallestPrime) {
@@ -307,39 +289,43 @@ abstract class RSA extends AsymmetricKey
             $num_primes = 2;
         }
         if ($num_primes == 2 && $bits >= 384 && self::$defaultExponent == 65537) {
-            if (!isset(self::$engines['PHP'])) {
-                self::useBestEngine();
-            }
-            // OpenSSL uses 65537 as the exponent and requires RSA keys be 384 bits minimum
-            if (self::$engines['OpenSSL']) {
+            // at this point the only two supported values for self::$forcedEngine are OpenSSL, PHP and null
+            // if it's either OpenSSL or null we'll use OpenSSL (if it's available)
+            if (self::$forcedEngine !== 'PHP' && \function_exists('openssl_pkey_new')) {
                 $config = [];
                 if (self::$configFile) {
                     $config['config'] = self::$configFile;
                 }
+                // OpenSSL uses 65537 as the exponent and requires RSA keys be 384 bits minimum
                 $rsa = \openssl_pkey_new(['private_key_bits' => $bits] + $config);
-                \openssl_pkey_export($rsa, $privatekeystr, null, $config);
-                // clear the buffer of error strings stemming from a minimalistic openssl.cnf
-                while (\openssl_error_string() !== \false) {
+                if (!$rsa || !\openssl_pkey_export($rsa, $privatekeystr, null, $config)) {
+                    if (isset(self::$forcedEngine)) {
+                        throw new BadConfigurationException('Engine OpenSSL is forced but produced an error - ' . \openssl_error_string());
+                    }
+                } else {
+                    // clear the buffer of error strings stemming from a minimalistic openssl.cnf
+                    // https://github.com/php/php-src/issues/11054 talks about other errors this'll pick up
+                    while (\openssl_error_string() !== \false) {
+                    }
+                    return RSA::load($privatekeystr);
                 }
-                return RSA::load($privatekeystr);
             }
         }
         static $e;
         if (!isset($e)) {
             $e = new BigInteger(self::$defaultExponent);
         }
-        $n = clone self::$one;
-        $exponents = $coefficients = $primes = [];
-        $lcm = ['top' => clone self::$one, 'bottom' => \false];
         do {
+            $n = clone self::$one;
+            $exponents = $coefficients = $primes = [];
+            $lcm = ['top' => clone self::$one, 'bottom' => \false];
             for ($i = 1; $i <= $num_primes; $i++) {
                 if ($i != $num_primes) {
                     $primes[$i] = BigInteger::randomPrime($regSize);
                 } else {
-                    \extract(BigInteger::minMaxBits($bits));
-                    /** @var BigInteger $min
-                     *  @var BigInteger $max
-                     */
+                    $minMax = BigInteger::minMaxBits($bits);
+                    $min = $minMax['min'];
+                    $max = $minMax['max'];
                     list($min) = $min->divide($n);
                     $min = $min->add(self::$one);
                     list($max) = $max->divide($n);
@@ -402,10 +388,8 @@ abstract class RSA extends AsymmetricKey
      * OnLoad Handler
      *
      * @return bool
-     * @access protected
-     * @param array $components
      */
-    protected static function onLoad($components)
+    protected static function onLoad(array $components)
     {
         $key = $components['isPublicKey'] ? new PublicKey() : new PrivateKey();
         $key->modulus = $components['modulus'];
@@ -442,16 +426,6 @@ abstract class RSA extends AsymmetricKey
         return $key;
     }
     /**
-     * Initialize static variables
-     */
-    protected static function initialize_static_variables()
-    {
-        if (!isset(self::$configFile)) {
-            self::$configFile = \dirname(__FILE__) . '/../openssl.cnf';
-        }
-        parent::initialize_static_variables();
-    }
-    /**
      * Constructor
      *
      * PublicKey and PrivateKey objects can only be created from abstract RSA class
@@ -468,8 +442,7 @@ abstract class RSA extends AsymmetricKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#section-4.1 RFC3447#section-4.1}.
      *
-     * @access private
-     * @param bool|\phpseclib3\Math\BigInteger $x
+     * @param bool|Math\BigInteger $x
      * @param int $xLen
      * @return bool|string
      */
@@ -489,9 +462,8 @@ abstract class RSA extends AsymmetricKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#section-4.2 RFC3447#section-4.2}.
      *
-     * @access private
      * @param string $x
-     * @return \phpseclib3\Math\BigInteger
+     * @return Math\BigInteger
      */
     protected function os2ip($x)
     {
@@ -502,7 +474,6 @@ abstract class RSA extends AsymmetricKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#section-9.2 RFC3447#section-9.2}.
      *
-     * @access private
      * @param string $m
      * @param int $emLen
      * @throws \LengthException if the intended encoded message length is too short
@@ -540,6 +511,22 @@ abstract class RSA extends AsymmetricKey
                 break;
             case 'sha512/256':
                 $t = "010\r\x06\t`\x86H\x01e\x03\x04\x02\x06\x05\x00\x04 ";
+                break;
+            // the following 3x algorithms are not specified in PKCS1 v2.2, however, some standards none-the-less do use them:
+            // https://sk-eid.github.io/smart-id-documentation/rp-api/changes.html#_security_enhancements
+            // the OIDs are from this URL:
+            // https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration#Hash
+            case 'sha3/224':
+                $t = "0-0\r\x06\t`\x86H\x01e\x03\x04\x02\x07\x05\x00\x04\x1c";
+                break;
+            case 'sha3/256':
+                $t = "0-0\r\x06\t`\x86H\x01e\x03\x04\x02\x08\x05\x00\x04 ";
+                break;
+            case 'sha3/384':
+                $t = "0-0\r\x06\t`\x86H\x01e\x03\x04\x02\t\x05\x00\x040";
+                break;
+            case 'sha3/512':
+                $t = "0-0\r\x06\t`\x86H\x01e\x03\x04\x02\n\x05\x00\x04@";
         }
         $t .= $h;
         $tLen = \strlen($t);
@@ -560,7 +547,6 @@ abstract class RSA extends AsymmetricKey
      *  generally be omitted, but if present, it shall have a value of type
      *  NULL"
      *
-     * @access private
      * @param string $m
      * @param int $emLen
      * @return string
@@ -592,6 +578,22 @@ abstract class RSA extends AsymmetricKey
             case 'sha512/256':
                 $t = "0/0\v\x06\t`\x86H\x01e\x03\x04\x02\x06\x04 ";
                 break;
+            // the following 3x algorithms are not specified in PKCS1 v2.2, however, some standards none-the-less do use them:
+            // https://sk-eid.github.io/smart-id-documentation/rp-api/changes.html#_security_enhancements
+            // the OIDs are from this URL:
+            // https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration#Hash
+            case 'sha3/224':
+                $t = "0+0\v\x06\t`\x86H\x01e\x03\x04\x02\x07\x04\x1c";
+                break;
+            case 'sha3/256':
+                $t = "0+0\v\x06\t`\x86H\x01e\x03\x04\x02\x08\x04 ";
+                break;
+            case 'sha3/384':
+                $t = "0+0\v\x06\t`\x86H\x01e\x03\x04\x02\t\x040";
+                break;
+            case 'sha3/512':
+                $t = "0+0\v\x06\t`\x86H\x01e\x03\x04\x02\n\x04@";
+                break;
             default:
                 throw new UnsupportedAlgorithmException('md2 and md5 require NULLs');
         }
@@ -609,7 +611,6 @@ abstract class RSA extends AsymmetricKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#appendix-B.2.1 RFC3447#appendix-B.2.1}.
      *
-     * @access private
      * @param string $mgfSeed
      * @param int $maskLen
      * @return string
@@ -630,7 +631,6 @@ abstract class RSA extends AsymmetricKey
      *
      * More specifically, this returns the size of the modulo in bits.
      *
-     * @access public
      * @return int
      */
     public function getLength()
@@ -643,13 +643,12 @@ abstract class RSA extends AsymmetricKey
      * Used with signature production / verification and (if the encryption mode is self::PADDING_OAEP) encryption and
      * decryption.
      *
-     * @access public
      * @param string $hash
      */
     public function withHash($hash)
     {
         $new = clone $this;
-        // \phpseclib3\Crypt\Hash supports algorithms that PKCS#1 doesn't support.  md5-96 and sha1-96, for example.
+        // Crypt\Hash supports algorithms that PKCS#1 doesn't support.  md5-96 and sha1-96, for example.
         switch (\strtolower($hash)) {
             case 'md2':
             case 'md5':
@@ -660,10 +659,14 @@ abstract class RSA extends AsymmetricKey
             case 'sha224':
             case 'sha512/224':
             case 'sha512/256':
+            case 'sha3/224':
+            case 'sha3/256':
+            case 'sha3/384':
+            case 'sha3/512':
                 $new->hash = new Hash($hash);
                 break;
             default:
-                throw new UnsupportedAlgorithmException('The only supported hash algorithms are: md2, md5, sha1, sha256, sha384, sha512, sha224, sha512/224, sha512/256');
+                throw new UnsupportedAlgorithmException("The only supported hash algorithms are: md2, md5, sha1, sha256, sha384, sha512, sha224, sha512/224, sha512/256 - {$hash} provided");
         }
         $new->hLen = $new->hash->getLengthInBytes();
         return $new;
@@ -674,13 +677,12 @@ abstract class RSA extends AsymmetricKey
      * The mask generation function is used by self::PADDING_OAEP and self::PADDING_PSS and although it's
      * best if Hash and MGFHash are set to the same thing this is not a requirement.
      *
-     * @access public
      * @param string $hash
      */
     public function withMGFHash($hash)
     {
         $new = clone $this;
-        // \phpseclib3\Crypt\Hash supports algorithms that PKCS#1 doesn't support.  md5-96 and sha1-96, for example.
+        // Crypt\Hash supports algorithms that PKCS#1 doesn't support.  md5-96 and sha1-96, for example.
         switch (\strtolower($hash)) {
             case 'md2':
             case 'md5':
@@ -691,18 +693,20 @@ abstract class RSA extends AsymmetricKey
             case 'sha224':
             case 'sha512/224':
             case 'sha512/256':
+            case 'sha3/224':
+            case 'sha3/256':
+            case 'sha3/384':
+            case 'sha3/512':
                 $new->mgfHash = new Hash($hash);
                 break;
             default:
-                throw new UnsupportedAlgorithmException('The only supported hash algorithms are: md2, md5, sha1, sha256, sha384, sha512, sha224, sha512/224, sha512/256');
+                throw new UnsupportedAlgorithmException("The only supported hash algorithms are: md2, md5, sha1, sha256, sha384, sha512, sha224, sha512/224, sha512/256 - {$hash} provided");
         }
         $new->mgfHLen = $new->mgfHash->getLengthInBytes();
         return $new;
     }
     /**
      * Returns the MGF hash algorithm currently being used
-     *
-     * @access public
      */
     public function getMGFHash()
     {
@@ -718,7 +722,6 @@ abstract class RSA extends AsymmetricKey
      *    Typical salt lengths in octets are hLen (the length of the output
      *    of the hash function Hash) and 0.
      *
-     * @access public
      * @param int $sLen
      */
     public function withSaltLength($sLen)
@@ -730,7 +733,6 @@ abstract class RSA extends AsymmetricKey
     /**
      * Returns the salt length currently being used
      *
-     * @access public
      */
     public function getSaltLength()
     {
@@ -748,7 +750,6 @@ abstract class RSA extends AsymmetricKey
      *    the empty string; other uses of the label are outside the scope of
      *    this document.
      *
-     * @access public
      * @param string $label
      */
     public function withLabel($label)
@@ -760,7 +761,6 @@ abstract class RSA extends AsymmetricKey
     /**
      * Returns the label currently being used
      *
-     * @access public
      */
     public function getLabel()
     {
@@ -771,72 +771,56 @@ abstract class RSA extends AsymmetricKey
      *
      * Example: $key->withPadding(RSA::ENCRYPTION_PKCS1 | RSA::SIGNATURE_PKCS1);
      *
-     * @access public
      * @param int $padding
      */
     public function withPadding($padding)
     {
         $masks = [self::ENCRYPTION_OAEP, self::ENCRYPTION_PKCS1, self::ENCRYPTION_NONE];
-        $numSelected = 0;
+        $encryptedCount = 0;
         $selected = 0;
         foreach ($masks as $mask) {
             if ($padding & $mask) {
                 $selected = $mask;
-                $numSelected++;
+                $encryptedCount++;
             }
         }
-        if ($numSelected > 1) {
+        if ($encryptedCount > 1) {
             throw new InconsistentSetupException('Multiple encryption padding modes have been selected; at most only one should be selected');
         }
         $encryptionPadding = $selected;
         $masks = [self::SIGNATURE_PSS, self::SIGNATURE_RELAXED_PKCS1, self::SIGNATURE_PKCS1];
-        $numSelected = 0;
+        $signatureCount = 0;
         $selected = 0;
         foreach ($masks as $mask) {
             if ($padding & $mask) {
                 $selected = $mask;
-                $numSelected++;
+                $signatureCount++;
             }
         }
-        if ($numSelected > 1) {
+        if ($signatureCount > 1) {
             throw new InconsistentSetupException('Multiple signature padding modes have been selected; at most only one should be selected');
         }
         $signaturePadding = $selected;
         $new = clone $this;
-        $new->encryptionPadding = $encryptionPadding;
-        $new->signaturePadding = $signaturePadding;
+        if ($encryptedCount) {
+            $new->encryptionPadding = $encryptionPadding;
+        }
+        if ($signatureCount) {
+            $new->signaturePadding = $signaturePadding;
+        }
         return $new;
     }
     /**
      * Returns the padding currently being used
      *
-     * @access public
      */
     public function getPadding()
     {
         return $this->signaturePadding | $this->encryptionPadding;
     }
     /**
-     * Returns the current engine being used
-     *
-     * OpenSSL is only used in this class (and it's subclasses) for key generation
-     * Even then it depends on the parameters you're using. It's not used for
-     * multi-prime RSA nor is it used if the key length is outside of the range
-     * supported by OpenSSL
-     *
-     * @see self::useInternalEngine()
-     * @see self::useBestEngine()
-     * @access public
-     * @return string
-     */
-    public function getEngine()
-    {
-        return self::$engines['OpenSSL'] && self::$defaultExponent == 65537 ? 'OpenSSL' : 'PHP';
-    }
-    /**
      * Enable RSA Blinding
      *
-     * @access public
      */
     public static function enableBlinding()
     {
@@ -845,10 +829,232 @@ abstract class RSA extends AsymmetricKey
     /**
      * Disable RSA Blinding
      *
-     * @access public
      */
     public static function disableBlinding()
     {
         static::$enableBlinding = \false;
+    }
+    public static function enableSaltLengthDiscovery()
+    {
+        static::$autoSaltLength = \true;
+    }
+    public static function disableSaltLengthDiscovery()
+    {
+        static::$autoSaltLength = \false;
+    }
+    /**
+     * Handles OpenSSL encryption / decryption / signature creation / verification
+     *
+     * @param string $func
+     * @param string $message
+     * @param ?string $signature
+     * @return bool|string|null
+     */
+    protected function handleOpenSSL($func, $message, $signature = null)
+    {
+        switch ($func) {
+            case 'openssl_verify':
+            case 'openssl_sign':
+                $paddingType = 'signaturePadding';
+                break;
+            case 'openssl_public_encrypt':
+            case 'openssl_private_decrypt':
+                $paddingType = 'encryptionPadding';
+        }
+        if (self::$forcedEngine === 'libsodium') {
+            throw new BadConfigurationException('Engine libsodium is not supported for RSA');
+        }
+        if (isset(self::$forcedEngine) && self::$forcedEngine !== 'PHP' && $this->{$paddingType} === self::SIGNATURE_RELAXED_PKCS1) {
+            throw new BadConfigurationException('Only the PHP engine can be used with relaxed PKCS1 padding');
+        }
+        if (self::$forcedEngine !== 'PHP') {
+            if (self::$forcedEngine === 'OpenSSL' && !\function_exists($func)) {
+                throw new BadConfigurationException('Engine OpenSSL is forced but unavailable for RSA');
+            }
+            if ($this->{$paddingType} === self::SIGNATURE_PSS) {
+                $create = $func === 'openssl_sign';
+                switch (\true) {
+                    case !\defined('Mihdan\\IndexNow\\Dependencies\\OPENSSL_PKCS1_PSS_PADDING'):
+                        $error = 'Engine OpenSSL is forced but PSS encryption requires PHP >= 8.5.0';
+                        break;
+                    case $this->hash->getHash() !== $this->mgfHash->getHash():
+                        $error = 'Engine OpenSSL is forced but can\'t be used because the Hash and MGF Hash do not match';
+                        break;
+                    case !$create && !static::$autoSaltLength:
+                        $error = 'Engine OpenSSL is forced but auto calculation of the salt length is disabled';
+                        break;
+                    case $create && $this->getSaltLength() !== $this->hLen:
+                        $error = 'Engine OpenSSL is forced but can\'t be used because the salt length doesn\'t match the hash length';
+                        break;
+                    case $create && $this->getLength() < 8 * (2 * $this->getSaltLength() + 2):
+                        $error = 'Engine OpenSSL is forced but can\'t be used for PSS signing because the key is too small for OpenSSL to use the configured salt length';
+                        break;
+                    case $create && \OPENSSL_VERSION_NUMBER < 0x30100000:
+                        $error = 'Engine OpenSSL is forced but can\'t be used for PSS signing because OpenSSL < 3.1.0 defaults to the maximum salt length instead of the hash length';
+                        break;
+                }
+            }
+            /*
+            https://datatracker.ietf.org/doc/html/rfc4055#page-6 says the following:
+            
+               There are two possible encodings for the AlgorithmIdentifier
+               parameters field associated with these object identifiers.  The two
+               alternatives arise from the loss of the OPTIONAL associated with the
+               algorithm identifier parameters when the 1988 syntax for
+               AlgorithmIdentifier was translated into the 1997 syntax.  Later the
+               OPTIONAL was recovered via a defect report, but by then many people
+               thought that algorithm parameters were mandatory.  Because of this
+               history some implementations encode parameters as a NULL element
+               while others omit them entirely.  The correct encoding is to omit the
+               parameters field; however, when RSASSA-PSS and RSAES-OAEP were
+               defined, it was done using the NULL parameters rather than absent
+               parameters.
+            
+               All implementations MUST accept both NULL and absent parameters as
+               legal and equivalent encodings.
+            
+            OpenSSL does NOT accept both - it REQUIRES NULL be present. phpseclib, however,
+            DOES accept both. at first, it didn't. at first, not knowing why some small number
+            of PKCS1 signatures omitted NULL, i added the SIGNATURE_RELAXED_PKCS1 mode on
+            2015-08-26. https://phpseclib.com/docs/rsa#rsasignature_relaxed_pkcs1 talks more
+            about that mode. later, on 2021-04-05, there was CVE-2021-30130. consequently,
+            the SIGNATURE_PKCS1 mode was updated to accept either NULL or non-NULL.
+            
+            because phpseclib accepts PKCS1 signatures that OpenSSL doesn't, OpenSSL isn't
+            used for PKCS1. if the OpenSSL extension is installed then it'll be used to perform
+            unpadded RSA (ie. modular exponentiation), however, the actual PKCS1 construction
+            takes place in PHP code vs OpenSSL.
+            
+            see https://security.stackexchange.com/questions/110330/encoding-of-optional-null-in-der
+            for an additional reference
+            */
+            if ($this->{$paddingType} === self::SIGNATURE_PKCS1 && $func === 'openssl_verify') {
+                $error = 'Engine OpenSSL is forced but can\'t be used with PKCS1 signature verification because OpenSSL requires NULL be present whereas phpseclib doesn\'t';
+            }
+            if ($this->{$paddingType} === self::ENCRYPTION_OAEP) {
+                switch (\true) {
+                    case $this->hash->getHash() !== $this->mgfHash->getHash():
+                        $error = 'Engine OpenSSL is forced but can\'t be used because the Hash and MGF Hash do not match';
+                        break;
+                    case $this->hash->getHash() !== 'sha1' && \PHP_VERSION_ID < 80500:
+                        $error = 'Engine OpenSSL is forced but non-sha1 hashes are only supported on PHP 8.5.0+';
+                        break;
+                    case \strlen($this->label):
+                        $error = 'Engine OpenSSL is forced but can\'t be used because the label is not the empty string';
+                }
+            }
+            if (isset($error)) {
+                if (self::$forcedEngine === 'OpenSSL') {
+                    throw new BadConfigurationException($error);
+                }
+            } elseif ($paddingType === 'signaturePadding') {
+                switch (\true) {
+                    case $this->signaturePadding === self::SIGNATURE_PSS && \defined('Mihdan\\IndexNow\\Dependencies\\OPENSSL_PKCS1_PSS_PADDING'):
+                    case $this->signaturePadding !== self::SIGNATURE_PSS && \function_exists($func):
+                        $key = $this instanceof PrivateKey ? $this->withPassword()->toString('PKCS8') : $this->toString('PKCS8');
+                        if ($func === 'openssl_sign' && \strpos($key, 'PUBLIC') !== \false) {
+                            if (self::$forcedEngine === 'OpenSSL') {
+                                throw new BadConfigurationException('Engine OpenSSL is forced but cannot be used because the private key does not have the prime components within it');
+                            }
+                            break;
+                        }
+                        $hash = $this->hash->getHash();
+                        // on github actions, php 7.0 and 7.1 on windows emit the following warning:
+                        // openssl_sign(): supplied key param cannot be coerced into a private key
+                        \set_error_handler(function ($errno, $errstr) {
+                            throw new BadConfigurationException("Engine OpenSSL is forced but got error: {$errstr}");
+                        });
+                        try {
+                            $result = $this->signaturePadding === self::SIGNATURE_PSS ? $func($message, $signature, $key, $hash, OPENSSL_PKCS1_PSS_PADDING) : $func($message, $signature, $key, $hash);
+                        } catch (BadConfigurationException $e) {
+                            if (self::$forcedEngine === 'OpenSSL') {
+                                throw $e;
+                            }
+                            $result = \false;
+                        } finally {
+                            \restore_error_handler();
+                        }
+                        if ($func === 'openssl_verify') {
+                            if ($result === -1 || $result === \false) {
+                                throw new BadConfigurationException('Engine OpenSSL is forced but was unable to verify signature because of ' . \openssl_error_string());
+                            }
+                            return (bool) $result;
+                        }
+                        if ($result) {
+                            return $signature;
+                        }
+                        if (self::$forcedEngine === 'OpenSSL') {
+                            throw new BadConfigurationException('Engine OpenSSL is forced but was unable to create signature because of ' . \openssl_error_string());
+                        }
+                }
+            } else {
+                if ($this->encryptionPadding !== self::ENCRYPTION_OAEP || \PHP_VERSION_ID >= 80500) {
+                    $key = $this instanceof PrivateKey ? $this->withPassword()->toString('PKCS8') : $this->toString('PKCS8');
+                    if ($func === 'openssl_private_decrypt' && \strpos($key, 'PUBLIC') !== \false) {
+                        if ($this->encryptionPadding === self::ENCRYPTION_OAEP) {
+                            if (self::$forcedEngine === 'OpenSSL') {
+                                throw new BadConfigurationException('Engine OpenSSL is forced but cannot be used because openssl_public_decrypt() doesn\'t have a hash parameter like openssl_private_decrypt() does');
+                            }
+                            return null;
+                        }
+                        $func = 'openssl_public_decrypt';
+                    }
+                    if ($this->encryptionPadding === self::ENCRYPTION_PKCS1 && \OPENSSL_VERSION_NUMBER >= 0x30200000) {
+                        // quoting https://docs.openssl.org/3.4/man3/RSA_public_encrypt/#return-values :
+                        //
+                        // "Since version 3.2.0, the default provider in OpenSSL does not return an error when padding checks fail.
+                        //  Instead it generates a random message"
+                        //
+                        // the idea is that even a perfect implementation of PKCS1 padding can be used to conduct a Bleichenbacher
+                        // padding oracle attack.
+                        //
+                        // so like if $rsa->decrypt() doesn't throw an exception it's liable to run additional code that'll take
+                        // longer to run than it'd take if an exception would be thrown and in theory, with PKCS1, in particular,
+                        // you can use that fact to guess at successive bits of the private key until you've figured it out. it's
+                        // why you should use OAEP padding vs PKCS1 padding BUT if you need PKCS1 padding for interoperability then
+                        // you're stuck with it.
+                        //
+                        // with the OpenSSL 3.2.0+ behavior they're making it harder to do the attack by making it harder to use PKCS1
+                        // in the real world. this isn't a design philosophy i agree with. like phpseclib lets you DES encryption. you
+                        // shouldn't use DES encryption but if you need to you need to and phpseclib isn't here to judge. that's a big
+                        // difference between phpseclib and stuff like libsodium.
+                        if (self::$forcedEngine === 'OpenSSL') {
+                            throw new BadConfigurationException('Engine OpenSSL is forced but cannot be used to decrypt PKCS1 encrypted strings with OpenSSL 3.2.0+');
+                        }
+                        return null;
+                    }
+                    $hash = $this->hash->getHash();
+                    $output = '';
+                    switch ($this->encryptionPadding) {
+                        case self::ENCRYPTION_NONE:
+                        case self::ENCRYPTION_PKCS1:
+                            $padding = $this->encryptionPadding === self::ENCRYPTION_NONE ? \OPENSSL_NO_PADDING : \OPENSSL_PKCS1_PADDING;
+                            // on github actions, php 7.0 and 7.1 on windows emit the following warning:
+                            // openssl_private_decrypt(): key parameter is not a valid private key
+                            \set_error_handler(function ($errno, $errstr) {
+                                throw new BadConfigurationException("Engine OpenSSL is forced but got error: {$errstr}");
+                            });
+                            try {
+                                $result = $func($message, $output, $key, $padding);
+                            } catch (BadConfigurationException $e) {
+                                if (self::$forcedEngine === 'OpenSSL') {
+                                    throw $e;
+                                }
+                                $result = \false;
+                            } finally {
+                                \restore_error_handler();
+                            }
+                            break;
+                        //case self::ENCRYPTION_OAEP:
+                        default:
+                            $result = $func($message, $output, $key, \OPENSSL_PKCS1_OAEP_PADDING, $hash);
+                    }
+                    if ($result) {
+                        return $output;
+                    }
+                }
+            }
+            return null;
+        }
     }
 }

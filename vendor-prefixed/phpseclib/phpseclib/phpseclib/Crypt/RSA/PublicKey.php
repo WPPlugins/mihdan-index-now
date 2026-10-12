@@ -3,8 +3,6 @@
 /**
  * RSA Public Key
  *
- * @category  Crypt
- * @package   RSA
  * @author    Jim Wigginton <terrafrost@php.net>
  * @copyright 2015 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
@@ -12,33 +10,31 @@
  */
 namespace Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA;
 
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
-use Mihdan\IndexNow\Dependencies\phpseclib3\File\ASN1;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Common\Functions\Strings;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Hash;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\NoKeyLoadedException;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedFormatException;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedAlgorithmException;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Random;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Common;
-use Mihdan\IndexNow\Dependencies\phpseclib3\File\ASN1\Maps\DigestInfo;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Hash;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Random;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA\Formats\Keys\PSS;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedAlgorithmException;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedFormatException;
+use Mihdan\IndexNow\Dependencies\phpseclib3\File\ASN1;
+use Mihdan\IndexNow\Dependencies\phpseclib3\File\ASN1\Maps\DigestInfo;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
 /**
  * Raw RSA Key Handler
  *
- * @package RSA
  * @author  Jim Wigginton <terrafrost@php.net>
- * @access  public
+ * @internal
  */
-class PublicKey extends RSA implements Common\PublicKey
+final class PublicKey extends RSA implements Common\PublicKey
 {
     use Common\Traits\Fingerprint;
     /**
      * Exponentiate
      *
-     * @param \phpseclib3\Math\BigInteger $x
-     * @return \phpseclib3\Math\BigInteger
+     * @param BigInteger $x
+     * @return BigInteger
      */
     private function exponentiate(BigInteger $x)
     {
@@ -49,9 +45,8 @@ class PublicKey extends RSA implements Common\PublicKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#section-5.2.2 RFC3447#section-5.2.2}.
      *
-     * @access private
-     * @param \phpseclib3\Math\BigInteger $s
-     * @return bool|\phpseclib3\Math\BigInteger
+     * @param BigInteger $s
+     * @return bool|BigInteger
      */
     private function rsavp1($s)
     {
@@ -65,7 +60,6 @@ class PublicKey extends RSA implements Common\PublicKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#section-8.2.2 RFC3447#section-8.2.2}.
      *
-     * @access private
      * @param string $m
      * @param string $s
      * @throws \LengthException if the RSA modulus is too short
@@ -109,7 +103,7 @@ class PublicKey extends RSA implements Common\PublicKey
             throw new \LengthException('RSA modulus too short');
         }
         // Compare
-        return $r1 || $r2;
+        return \boolval($r1 | $r2);
     }
     /**
      * RSASSA-PKCS1-V1_5-VERIFY (relaxed matching)
@@ -124,7 +118,6 @@ class PublicKey extends RSA implements Common\PublicKey
      * $rsa->getLastPadding() and get RSA::PADDING_RELAXED_PKCS1 back instead of
      * RSA::PADDING_PKCS1... that means BER encoding was used.
      *
-     * @access private
      * @param string $m
      * @param string $s
      * @return bool
@@ -196,7 +189,6 @@ class PublicKey extends RSA implements Common\PublicKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#section-9.1.2 RFC3447#section-9.1.2}.
      *
-     * @access private
      * @param string $m
      * @param string $em
      * @param int $emBits
@@ -208,7 +200,11 @@ class PublicKey extends RSA implements Common\PublicKey
         // be output.
         $emLen = $emBits + 7 >> 3;
         // ie. ceil($emBits / 8);
-        $sLen = $this->sLen !== null ? $this->sLen : $this->hLen;
+        if (static::$autoSaltLength) {
+            $sLen = 0;
+        } else {
+            $sLen = $this->sLen !== null ? $this->sLen : $this->hLen;
+        }
         $mHash = $this->hash->hash($m);
         if ($emLen < $this->hLen + $sLen + 2) {
             return \false;
@@ -218,18 +214,22 @@ class PublicKey extends RSA implements Common\PublicKey
         }
         $maskedDB = \substr($em, 0, -$this->hLen - 1);
         $h = \substr($em, -$this->hLen - 1, $this->hLen);
-        $temp = \chr(0xff << ($emBits & 7));
+        $temp = \chr(256 - (1 << ($emBits & 7)));
         if ((~$maskedDB[0] & $temp) != $temp) {
             return \false;
         }
         $dbMask = $this->mgf1($h, $emLen - $this->hLen - 1);
         $db = $maskedDB ^ $dbMask;
-        $db[0] = ~\chr(0xff << ($emBits & 7)) & $db[0];
-        $temp = $emLen - $this->hLen - $sLen - 2;
-        if (\substr($db, 0, $temp) != \str_repeat(\chr(0), $temp) || \ord($db[$temp]) != 1) {
+        $db[0] = ~\chr(256 - (1 << ($emBits & 7))) & $db[0];
+        // PS is a run of zero bytes terminated by a single 0x01
+        $psLen = \strspn($db, "\x00");
+        if ($psLen == \strlen($db) || $db[$psLen] != \chr(0x1)) {
             return \false;
         }
-        $salt = \substr($db, $temp + 1);
+        if (!static::$autoSaltLength && $psLen != $emLen - $this->hLen - $sLen - 2) {
+            return \false;
+        }
+        $salt = \substr($db, $psLen + 1);
         // should be $sLen long
         $m2 = "\x00\x00\x00\x00\x00\x00\x00\x00" . $mHash . $salt;
         $h2 = $this->hash->hash($m2);
@@ -240,7 +240,6 @@ class PublicKey extends RSA implements Common\PublicKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#section-8.1.2 RFC3447#section-8.1.2}.
      *
-     * @access private
      * @param string $m
      * @param string $s
      * @return bool|string
@@ -272,6 +271,10 @@ class PublicKey extends RSA implements Common\PublicKey
      */
     public function verify($message, $signature)
     {
+        $result = $this->handleOpenSSL('openssl_verify', $message, $signature);
+        if ($result !== null) {
+            return $result;
+        }
         switch ($this->signaturePadding) {
             case self::SIGNATURE_RELAXED_PKCS1:
                 return $this->rsassa_pkcs1_v1_5_relaxed_verify($message, $signature);
@@ -287,7 +290,6 @@ class PublicKey extends RSA implements Common\PublicKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#section-7.2.1 RFC3447#section-7.2.1}.
      *
-     * @access private
      * @param string $m
      * @param bool $pkcs15_compat optional
      * @throws \LengthException if strlen($m) > $this->k - 11
@@ -323,7 +325,6 @@ class PublicKey extends RSA implements Common\PublicKey
      * See {@link http://tools.ietf.org/html/rfc3447#section-7.1.1 RFC3447#section-7.1.1} and
      * {http://en.wikipedia.org/wiki/Optimal_Asymmetric_Encryption_Padding OAES}.
      *
-     * @access private
      * @param string $m
      * @throws \LengthException if strlen($m) > $this->k - 2 * $this->hLen - 2
      * @return string
@@ -359,9 +360,8 @@ class PublicKey extends RSA implements Common\PublicKey
      *
      * See {@link http://tools.ietf.org/html/rfc3447#section-5.1.1 RFC3447#section-5.1.1}.
      *
-     * @access private
-     * @param \phpseclib3\Math\BigInteger $m
-     * @return bool|\phpseclib3\Math\BigInteger
+     * @param BigInteger $m
+     * @return bool|BigInteger
      */
     private function rsaep($m)
     {
@@ -375,7 +375,6 @@ class PublicKey extends RSA implements Common\PublicKey
      *
      * Doesn't use padding and is not recommended.
      *
-     * @access private
      * @param string $m
      * @return bool|string
      * @throws \LengthException if strlen($m) > $this->k
@@ -397,13 +396,16 @@ class PublicKey extends RSA implements Common\PublicKey
      * be concatenated together.
      *
      * @see self::decrypt()
-     * @access public
      * @param string $plaintext
      * @return bool|string
      * @throws \LengthException if the RSA modulus is too short
      */
     public function encrypt($plaintext)
     {
+        $result = $this->handleOpenSSL('openssl_public_encrypt', $plaintext);
+        if ($result !== null) {
+            return $result;
+        }
         switch ($this->encryptionPadding) {
             case self::ENCRYPTION_NONE:
                 return $this->raw_encrypt($plaintext);

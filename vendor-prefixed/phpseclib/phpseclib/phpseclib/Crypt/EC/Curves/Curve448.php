@@ -5,8 +5,6 @@
  *
  * PHP version 5 and 7
  *
- * @category  Crypt
- * @package   EC
  * @author    Jim Wigginton <terrafrost@php.net>
  * @copyright 2019 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
@@ -16,8 +14,10 @@ namespace Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\Curves;
 
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Montgomery;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
+/** @internal */
 class Curve448 extends Montgomery
 {
+    const SIZE = 56;
     public function __construct()
     {
         // 2^448 - 2^224 - 1
@@ -48,9 +48,10 @@ class Curve448 extends Montgomery
      */
     public function multiplyPoint(array $p, BigInteger $d)
     {
-        //$r = strrev(sodium_crypto_scalarmult($d->toBytes(), strrev($p[0]->toBytes())));
-        //return [$this->factory->newInteger(new BigInteger($r, 256))];
         $d = $d->toBytes();
+        $d = \str_pad($d, 56, "\x00", \STR_PAD_LEFT);
+        //$r = strrev(sodium_crypto_scalarmult($d, strrev($p[0]->toBytes())));
+        //return [$this->factory->newInteger(new BigInteger($r, 256))];
         $d[0] = $d[0] & "\xfc";
         $d = \strrev($d);
         $d |= "\x80";

@@ -12,8 +12,6 @@
  *
  * PHP version 5
  *
- * @category  Crypt
- * @package   EC
  * @author    Jim Wigginton <terrafrost@php.net>
  * @copyright 2015 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
@@ -21,30 +19,28 @@
  */
 namespace Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\Formats\Keys;
 
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Montgomery as MontgomeryCurve;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\Curves\Curve25519;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\Curves\Curve448;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Montgomery as MontgomeryCurve;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedFormatException;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
 /**
  * Montgomery Curve Private Key Handler
  *
- * @package EC
  * @author  Jim Wigginton <terrafrost@php.net>
- * @access  public
+ * @internal
  */
 abstract class MontgomeryPrivate
 {
+    use Common;
     /**
      * Is invisible flag
      *
-     * @access private
      */
     const IS_INVISIBLE = \true;
     /**
      * Break a public or private key down into its constituent components
      *
-     * @access public
      * @param string $key
      * @param string $password optional
      * @return array
@@ -61,18 +57,14 @@ abstract class MontgomeryPrivate
             default:
                 throw new \LengthException('The only supported lengths are 32 and 56');
         }
-        $components = ['curve' => $curve];
-        $components['dA'] = new BigInteger($key, 256);
-        $curve->rangeCheck($components['dA']);
-        // note that EC::getEncodedCoordinates does some additional "magic" (it does strrev on the result)
-        $components['QA'] = $components['curve']->multiplyPoint($components['curve']->getBasePoint(), $components['dA']);
+        $components = ['curve' => $curve, 'dA' => new BigInteger($key, 256)];
+        $components['QA'] = self::deriveMontgomeryPublicKey($components);
         return $components;
     }
     /**
      * Convert an EC public key to the appropriate format
      *
-     * @access public
-     * @param \phpseclib3\Crypt\EC\BaseCurves\Montgomery $curve
+     * @param MontgomeryCurve $curve
      * @param \phpseclib3\Math\Common\FiniteField\Integer[] $publicKey
      * @return string
      */
@@ -83,18 +75,18 @@ abstract class MontgomeryPrivate
     /**
      * Convert a private key to the appropriate format.
      *
-     * @access public
-     * @param \phpseclib3\Math\BigInteger $privateKey
-     * @param \phpseclib3\Crypt\EC\BaseCurves\Montgomery $curve
+     * @param BigInteger $privateKey
+     * @param MontgomeryCurve $curve
      * @param \phpseclib3\Math\Common\FiniteField\Integer[] $publicKey
+     * @param string $secret optional
      * @param string $password optional
      * @return string
      */
-    public static function savePrivateKey(BigInteger $privateKey, MontgomeryCurve $curve, array $publicKey, $password = '')
+    public static function savePrivateKey(BigInteger $privateKey, MontgomeryCurve $curve, array $publicKey, $secret = null, $password = '')
     {
         if (!empty($password) && \is_string($password)) {
             throw new UnsupportedFormatException('MontgomeryPrivate private keys do not support encryption');
         }
-        return $privateKey->toBytes();
+        return \str_pad($privateKey->toBytes(), $curve::SIZE, "\x00", \STR_PAD_RIGHT);
     }
 }

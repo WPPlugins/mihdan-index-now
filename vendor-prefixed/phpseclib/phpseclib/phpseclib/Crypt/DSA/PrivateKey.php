@@ -3,8 +3,6 @@
 /**
  * DSA Private Key
  *
- * @category  Crypt
- * @package   DSA
  * @author    Jim Wigginton <terrafrost@php.net>
  * @copyright 2015 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
@@ -12,25 +10,24 @@
  */
 namespace Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\DSA;
 
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Common;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\DSA;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\DSA\Formats\Signature\ASN1 as ASN1Signature;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\BadConfigurationException;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Common;
 /**
  * DSA Private Key
  *
- * @package DSA
  * @author  Jim Wigginton <terrafrost@php.net>
- * @access  public
+ * @internal
  */
-class PrivateKey extends DSA implements Common\PrivateKey
+final class PrivateKey extends DSA implements Common\PrivateKey
 {
     use Common\Traits\PasswordProtected;
     /**
      * DSA secret exponent x
      *
-     * @var \phpseclib3\Math\BigInteger
-     * @access private
+     * @var BigInteger
      */
     protected $x;
     /**
@@ -52,7 +49,6 @@ class PrivateKey extends DSA implements Common\PrivateKey
      * without the parameters and the PKCS1 DSA public key format does not include the parameters.
      *
      * @see self::getPrivateKey()
-     * @access public
      * @return mixed
      */
     public function getPublicKey()
@@ -68,22 +64,35 @@ class PrivateKey extends DSA implements Common\PrivateKey
      * Create a signature
      *
      * @see self::verify()
-     * @access public
      * @param string $message
      * @return mixed
      */
     public function sign($message)
     {
         $format = $this->sigFormat;
-        if (self::$engines['OpenSSL'] && \in_array($this->hash->getHash(), \openssl_get_md_methods())) {
-            $signature = '';
-            $result = \openssl_sign($message, $signature, $this->toString('PKCS8'), $this->hash->getHash());
-            if ($result) {
-                if ($this->shortFormat == 'ASN1') {
-                    return $signature;
+        if (self::$forcedEngine === 'libsodium') {
+            throw new BadConfigurationException('Engine libsodium is forced but unsupported for DSA');
+        }
+        if (self::$forcedEngine === 'OpenSSL' && !\function_exists('openssl_get_md_methods')) {
+            throw new BadConfigurationException('Engine OpenSSL is forced but unsupported for DSA');
+        }
+        if (\function_exists('openssl_get_md_methods') && self::$forcedEngine !== 'PHP') {
+            if (\in_array($this->hash->getHash(), \openssl_get_md_methods())) {
+                $signature = '';
+                $result = \openssl_sign($message, $signature, $this->withPassword()->toString('PKCS8'), $this->hash->getHash());
+                if ($result) {
+                    if ($this->shortFormat == 'ASN1') {
+                        return $signature;
+                    }
+                    $loaded = ASN1Signature::load($signature);
+                    $r = $loaded['r'];
+                    $s = $loaded['s'];
+                    return $format::save($r, $s);
+                } elseif (self::$forcedEngine === 'OpenSSL') {
+                    throw new BadConfigurationException('Engine OpenSSL is forced but was unable to create signature because of ' . \openssl_error_string());
                 }
-                \extract(ASN1Signature::load($signature));
-                return $format::save($r, $s);
+            } elseif (self::$forcedEngine === 'OpenSSL') {
+                throw new BadConfigurationException('Engine OpenSSL is forced but unsupported for DSA / ' . $this->hash->getHash());
             }
         }
         $h = $this->hash->hash($message);

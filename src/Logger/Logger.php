@@ -2,16 +2,29 @@
 namespace Mihdan\IndexNow\Logger;
 
 use Mihdan\IndexNow\Dependencies\Psr\Log\AbstractLogger;
-use WP_Post;
+use Mihdan\IndexNow\Utils;
 
 class Logger extends AbstractLogger {
 	public function get_logger_table_name() {
 		global $wpdb;
-		return $wpdb->prefix . 'index_now_log';
+		return $wpdb->prefix . 'crawlwp_log';
+	}
+
+	/**
+	 * Whether logging is enabled in the plugin settings (default: enabled).
+	 *
+	 * @return bool
+	 */
+	public function is_enabled(): bool {
+		return Utils::wposa_get_option( 'enable', 'logs', 'on' ) === 'on';
 	}
 
 	public function log( $level, $message, array $context = [] ) {
 		global $wpdb;
+
+		if ( ! $this->is_enabled() ) {
+			return;
+		}
 
 		$defaults = [
 			'created_at'    => current_time( 'mysql', 1 ),
@@ -23,6 +36,15 @@ class Logger extends AbstractLogger {
 		];
 
 		$context = (array) wp_parse_args( $context, $defaults );
+
+		// "Outgoing requests" off: skip routine outgoing entries; failures and skips are still logged.
+		if (
+			$context['direction'] === 'outgoing' &&
+			in_array( $level, [ 'info', 'notice', 'debug' ], true ) &&
+			Utils::wposa_get_option( 'outgoing_requests', 'logs', 'on' ) !== 'on'
+		) {
+			return;
+		}
 
 		$data = wp_kses_post_deep( $context );
 

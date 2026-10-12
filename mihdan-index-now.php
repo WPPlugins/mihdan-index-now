@@ -1,38 +1,44 @@
 <?php
 /**
- * Plugin Name: IndexNow
- * Description: IndexNow is a small WordPress Plugin for quickly notifying search engines whenever their website content is created, updated, or deleted.
- * Version: 2.4.1
- * Author: Mikhail Kobzarev
- * Author URI: https://www.kobzarev.com/
- * Plugin URI: https://wordpress.org/plugins/mihdan-index-now/
- * GitHub Plugin URI: https://github.com/mihdan/mihdan-index-now
- * Requires PHP: 7.1
- * Requires at least: 5.0
+ * Plugin Name: CrawlWP SEO - WordPress SEO, Instant Indexing & Search Performance
+ * Description: Complete WordPress SEO: meta titles, schema, redirects and sitemaps, plus instant indexing.
+ * Version: 3.1.2
+ * Author: CrawlWP SEO Team
+ * Author URI: https://crawlwp.com/
+ * Plugin URI: https://crawlwp.com/
+ * Requires PHP: 8.0
+ * Requires at least: 6.9
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
- *
- * @link https://github.com/mihdan/mihdan-index-now
- * @package mihdan-index-now
  */
 
 namespace Mihdan\IndexNow;
 
-use \Mihdan\IndexNow\Dependencies\Auryn\Injector;
-
-if ( ! defined( 'ABSPATH' ) ) {
+if ( ! defined('ABSPATH')) {
 	exit;
 }
 
-define( 'MIHDAN_INDEX_NOW_VERSION', '2.4.1' );
-define( 'MIHDAN_INDEX_NOW_SLUG', 'mihdan-index-now' );
-define( 'MIHDAN_INDEX_NOW_PREFIX', 'mihdan_index_now' );
-define( 'MIHDAN_INDEX_NOW_NAME', 'IndexNow' );
-define( 'MIHDAN_INDEX_NOW_FILE', __FILE__ );
-define( 'MIHDAN_INDEX_NOW_DIR', __DIR__ );
-define( 'MIHDAN_INDEX_NOW_BASENAME', plugin_basename( __FILE__ ) );
-define( 'MIHDAN_INDEX_NOW_URL', plugin_dir_url( __FILE__ ) );
-
 require_once __DIR__ . '/vendor-prefixed/autoload.php';
 
-( new Main( new Injector() ) )->init();
+define('CRAWLWP_VERSION', '3.1.2');
+define('CRAWLWP_SLUG', 'crawlwp');
+define('CRAWLWP_PREFIX', 'crawlwp');
+define('CRAWLWP_NAME', 'CrawlWP');
+define('CRAWLWP_FILE', __FILE__);
+define('CRAWLWP_DIR', __DIR__);
+define('CRAWLWP_BASENAME', plugin_basename(__FILE__));
+define('CRAWLWP_PLUGIN_URL', plugin_dir_url(__FILE__));
+
+define('CRAWLWP_SETTINGS_URL', admin_url('admin.php?page=' . CRAWLWP_SLUG));
+define('CRAWLWP_API_SETTINGS_URL', add_query_arg(['wposa-menu' => Utils::get_plugin_prefix() . '_api_settings'], CRAWLWP_SETTINGS_URL));
+define('CRAWLWP_ADVANCED_SETTINGS_URL', add_query_arg(['wposa-menu' => Utils::get_plugin_prefix() . '_advanced_settings'], CRAWLWP_SETTINGS_URL));
+
+define('CRAWLWP_PRO_SEO_INDEX_SLUG', 'crawlwp-seo-index');
+define('CRAWLWP_PRO_SEO_STAT_SLUG', 'crawlwp-seo-stats');
+define('CRAWLWP_PRO_AUTO_INDEX_PAGE', admin_url('admin.php?page=' . CRAWLWP_PRO_SEO_INDEX_SLUG));
+define('CRAWLWP_PRO_AUTO_INDEX_PAGE_RECENT_MOVEMENT', add_query_arg(['section' => 'recent-movement'], CRAWLWP_PRO_AUTO_INDEX_PAGE));
+define('CRAWLWP_PRO_SEO_STAT_PAGE', admin_url('admin.php?page=' . CRAWLWP_PRO_SEO_STAT_SLUG));
+
+do_action('crawlwp_lite_before_init');
+
+(new Main(new Container()))->init();

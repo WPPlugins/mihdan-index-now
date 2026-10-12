@@ -16,8 +16,6 @@
  * be encoded.  It can be encoded explicitly or left out all together.  This would effect the signature value and thus may invalidate the
  * the certificate all together unless the certificate is re-signed.
  *
- * @category  File
- * @package   X509
  * @author    Jim Wigginton <terrafrost@php.net>
  * @copyright 2012 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
@@ -25,16 +23,13 @@
  */
 namespace Mihdan\IndexNow\Dependencies\phpseclib3\File;
 
-use DateTimeImmutable;
-use DateTimeInterface;
-use DateTimeZone;
-use Mihdan\IndexNow\Dependencies\ParagonIE\ConstantTime\Base64;
-use Mihdan\IndexNow\Dependencies\ParagonIE\ConstantTime\Hex;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Common\Functions\Strings;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Common\PrivateKey;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Common\PublicKey;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\DSA;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Hash;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\PublicKeyLoader;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Random;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\RSA\Formats\Keys\PSS;
@@ -42,13 +37,11 @@ use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedAlgorithmExcept
 use Mihdan\IndexNow\Dependencies\phpseclib3\File\ASN1\Element;
 use Mihdan\IndexNow\Dependencies\phpseclib3\File\ASN1\Maps;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\PublicKeyLoader;
 /**
  * Pure-PHP X.509 Parser
  *
- * @package X509
  * @author  Jim Wigginton <terrafrost@php.net>
- * @access  public
+ * @internal
  */
 class X509
 {
@@ -57,49 +50,42 @@ class X509
      *
      * Not really used anymore but retained all the same to suppress E_NOTICEs from old installs
      *
-     * @access public
      */
     const VALIDATE_SIGNATURE_BY_CA = 1;
     /**
      * Return internal array representation
      *
-     * @access public
-     * @see \phpseclib3\File\X509::getDN()
+     * @see X509::getDN()
      */
     const DN_ARRAY = 0;
     /**
      * Return string
      *
-     * @access public
-     * @see \phpseclib3\File\X509::getDN()
+     * @see X509::getDN()
      */
     const DN_STRING = 1;
     /**
      * Return ASN.1 name string
      *
-     * @access public
-     * @see \phpseclib3\File\X509::getDN()
+     * @see X509::getDN()
      */
     const DN_ASN1 = 2;
     /**
      * Return OpenSSL compatible array
      *
-     * @access public
-     * @see \phpseclib3\File\X509::getDN()
+     * @see X509::getDN()
      */
     const DN_OPENSSL = 3;
     /**
      * Return canonical ASN.1 RDNs string
      *
-     * @access public
-     * @see \phpseclib3\File\X509::getDN()
+     * @see X509::getDN()
      */
     const DN_CANON = 4;
     /**
      * Return name hash for file indexing
      *
-     * @access public
-     * @see \phpseclib3\File\X509::getDN()
+     * @see X509::getDN()
      */
     const DN_HASH = 5;
     /**
@@ -107,28 +93,25 @@ class X509
      *
      * ie. a base64-encoded PEM with a header and a footer
      *
-     * @access public
-     * @see \phpseclib3\File\X509::saveX509()
-     * @see \phpseclib3\File\X509::saveCSR()
-     * @see \phpseclib3\File\X509::saveCRL()
+     * @see X509::saveX509()
+     * @see X509::saveCSR()
+     * @see X509::saveCRL()
      */
     const FORMAT_PEM = 0;
     /**
      * Save as DER
      *
-     * @access public
-     * @see \phpseclib3\File\X509::saveX509()
-     * @see \phpseclib3\File\X509::saveCSR()
-     * @see \phpseclib3\File\X509::saveCRL()
+     * @see X509::saveX509()
+     * @see X509::saveCSR()
+     * @see X509::saveCRL()
      */
     const FORMAT_DER = 1;
     /**
      * Save as a SPKAC
      *
-     * @access public
-     * @see \phpseclib3\File\X509::saveX509()
-     * @see \phpseclib3\File\X509::saveCSR()
-     * @see \phpseclib3\File\X509::saveCRL()
+     * @see X509::saveX509()
+     * @see X509::saveCSR()
+     * @see X509::saveCRL()
      *
      * Only works on CSRs. Not currently supported.
      */
@@ -138,10 +121,9 @@ class X509
      *
      * Used only by the load*() functions
      *
-     * @access public
-     * @see \phpseclib3\File\X509::saveX509()
-     * @see \phpseclib3\File\X509::saveCSR()
-     * @see \phpseclib3\File\X509::saveCRL()
+     * @see X509::saveX509()
+     * @see X509::saveCSR()
+     * @see X509::saveCRL()
      */
     const FORMAT_AUTO_DETECT = 3;
     /**
@@ -158,43 +140,30 @@ class X509
      * Distinguished Name
      *
      * @var array
-     * @access private
      */
     private $dn;
     /**
      * Public key
      *
-     * @var string
-     * @access private
+     * @var string|PublicKey
      */
     private $publicKey;
     /**
      * Private key
      *
-     * @var string
-     * @access private
+     * @var string|PrivateKey
      */
     private $privateKey;
-    /**
-     * Object identifiers for X.509 certificates
-     *
-     * @var array
-     * @access private
-     * @link http://en.wikipedia.org/wiki/Object_identifier
-     */
-    private $oids;
     /**
      * The certificate authorities
      *
      * @var array
-     * @access private
      */
-    private $CAs;
+    private $CAs = [];
     /**
      * The currently loaded certificate
      *
      * @var array
-     * @access private
      */
     private $currentCert;
     /**
@@ -204,28 +173,24 @@ class X509
      * encoded so we take save the portion of the original cert that the signature would have made for.
      *
      * @var string
-     * @access private
      */
     private $signatureSubject;
     /**
      * Certificate Start Date
      *
      * @var string
-     * @access private
      */
     private $startDate;
     /**
      * Certificate End Date
      *
-     * @var string
-     * @access private
+     * @var string|Element
      */
     private $endDate;
     /**
      * Serial Number
      *
      * @var string
-     * @access private
      */
     private $serialNumber;
     /**
@@ -235,69 +200,65 @@ class X509
      * {@link http://tools.ietf.org/html/rfc5280#section-4.2.1.2 RFC5280#section-4.2.1.2}.
      *
      * @var string
-     * @access private
      */
     private $currentKeyIdentifier;
     /**
      * CA Flag
      *
      * @var bool
-     * @access private
      */
     private $caFlag = \false;
     /**
      * SPKAC Challenge
      *
      * @var string
-     * @access private
      */
     private $challenge;
     /**
      * @var array
-     * @access private
      */
     private $extensionValues = [];
     /**
      * OIDs loaded
      *
      * @var bool
-     * @access private
      */
     private static $oidsLoaded = \false;
     /**
      * Recursion Limit
      *
      * @var int
-     * @access private
      */
     private static $recur_limit = 5;
     /**
      * URL fetch flag
      *
      * @var bool
-     * @access private
      */
     private static $disable_url_fetch = \false;
     /**
      * @var array
-     * @access private
      */
     private static $extensions = [];
     /**
      * @var ?array
-     * @access private
      */
     private $ipAddresses = null;
     /**
      * @var ?array
-     * @access private
      */
     private $domains = null;
     /**
+     * URL fetch callback
+     *
+     * @var string|array|null
+     */
+    private static $urlFetchCallback = null;
+    /**
      * Default Constructor.
      *
-     * @return \phpseclib3\File\X509
-     * @access public
+     * @return X509
+     * @changed in phpseclib 4.0.0
      */
     public function __construct()
     {
@@ -339,6 +300,11 @@ class X509
                 'id-at-uniqueIdentifier' => '2.5.4.45',
                 'id-at-role' => '2.5.4.72',
                 'id-at-postalAddress' => '2.5.4.16',
+                'id-at-organizationIdentifier' => '2.5.4.97',
+                'jurisdictionOfIncorporationCountryName' => '1.3.6.1.4.1.311.60.2.1.3',
+                'jurisdictionOfIncorporationStateOrProvinceName' => '1.3.6.1.4.1.311.60.2.1.2',
+                'jurisdictionLocalityName' => '1.3.6.1.4.1.311.60.2.1.1',
+                'id-at-businessCategory' => '2.5.4.15',
                 //'id-domainComponent' => '0.9.2342.19200300.100.1.25',
                 //'pkcs-9' => '1.2.840.113549.1.9',
                 'pkcs-9-at-emailAddress' => '1.2.840.113549.1.9.1',
@@ -437,10 +403,10 @@ class X509
      *
      * Returns an associative array describing the X.509 cert or a false if the cert failed to load
      *
-     * @param string $cert
+     * @param array|string $cert
      * @param int $mode
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function loadX509($cert, $mode = self::FORMAT_AUTO_DETECT)
     {
@@ -469,7 +435,7 @@ class X509
             return \false;
         }
         $decoded = ASN1::decodeBER($cert);
-        if (!empty($decoded)) {
+        if ($decoded) {
             $x509 = ASN1::asn1map($decoded[0], Maps\Certificate::MAP);
         }
         if (!isset($x509) || $x509 === \false) {
@@ -496,10 +462,10 @@ class X509
      *
      * @param array $cert
      * @param int $format optional
-     * @access public
      * @return string
+     * @removed in phpseclib 4.0.0
      */
-    public function saveX509($cert, $format = self::FORMAT_PEM)
+    public function saveX509(array $cert, $format = self::FORMAT_PEM)
     {
         if (!\is_array($cert) || !isset($cert['tbsCertificate'])) {
             return \false;
@@ -511,10 +477,6 @@ class X509
                 break;
             default:
                 $cert['tbsCertificate']['subjectPublicKeyInfo'] = new Element(\base64_decode(\preg_replace('#-.+-|[\\r\\n]#', '', $cert['tbsCertificate']['subjectPublicKeyInfo']['subjectPublicKey'])));
-        }
-        if ($algorithm == 'rsaEncryption') {
-            $cert['signatureAlgorithm']['parameters'] = null;
-            $cert['tbsCertificate']['signature']['parameters'] = null;
         }
         $filters = [];
         $type_utf8_string = ['type' => ASN1::TYPE_UTF8_STRING];
@@ -546,7 +508,7 @@ class X509
                 return $cert;
             // case self::FORMAT_PEM:
             default:
-                return "-----BEGIN CERTIFICATE-----\r\n" . \chunk_split(Base64::encode($cert), 64) . '-----END CERTIFICATE-----';
+                return "-----BEGIN CERTIFICATE-----\r\n" . \chunk_split(Strings::base64_encode($cert), 64) . '-----END CERTIFICATE-----';
         }
     }
     /**
@@ -555,9 +517,8 @@ class X509
      *
      * @param array $root (by reference)
      * @param string $path
-     * @access private
      */
-    private function mapInExtensions(&$root, $path)
+    private function mapInExtensions(array &$root, $path)
     {
         $extensions =& $this->subArrayUnchecked($root, $path);
         if ($extensions) {
@@ -570,6 +531,9 @@ class X509
                 if (!\is_bool($map)) {
                     $decoder = $id == 'id-ce-nameConstraints' ? [static::class, 'decodeNameConstraintIP'] : [static::class, 'decodeIP'];
                     $decoded = ASN1::decodeBER($value);
+                    if (!$decoded) {
+                        continue;
+                    }
                     $mapped = ASN1::asn1map($decoded[0], $map, ['iPAddress' => $decoder]);
                     $value = $mapped === \false ? $decoded[0] : $mapped;
                     if ($id == 'id-ce-certificatePolicies') {
@@ -583,6 +547,9 @@ class X509
                                 $subvalue =& $value[$j]['policyQualifiers'][$k]['qualifier'];
                                 if ($map !== \false) {
                                     $decoded = ASN1::decodeBER($subvalue);
+                                    if (!$decoded) {
+                                        continue;
+                                    }
                                     $mapped = ASN1::asn1map($decoded[0], $map);
                                     $subvalue = $mapped === \false ? $decoded[0] : $mapped;
                                 }
@@ -599,13 +566,14 @@ class X509
      *
      * @param array $root (by reference)
      * @param string $path
-     * @access private
      */
-    private function mapOutExtensions(&$root, $path)
+    private function mapOutExtensions(array &$root, $path)
     {
         $extensions =& $this->subArray($root, $path, !empty($this->extensionValues));
         foreach ($this->extensionValues as $id => $data) {
-            \extract($data);
+            $critical = $data['critical'];
+            $replace = $data['replace'];
+            $value = $data['value'];
             $newext = ['extnId' => $id, 'extnValue' => $value, 'critical' => $critical];
             if ($replace) {
                 foreach ($extensions as $key => $value) {
@@ -672,7 +640,6 @@ class X509
      *
      * @param array $root (by reference)
      * @param string $path
-     * @access private
      */
     private function mapInAttributes(&$root, $path)
     {
@@ -689,6 +656,9 @@ class X509
                         $value = ASN1::encodeDER($values[$j], Maps\AttributeValue::MAP);
                         $decoded = ASN1::decodeBER($value);
                         if (!\is_bool($map)) {
+                            if (!$decoded) {
+                                continue;
+                            }
                             $mapped = ASN1::asn1map($decoded[0], $map);
                             if ($mapped !== \false) {
                                 $values[$j] = $mapped;
@@ -710,7 +680,6 @@ class X509
      *
      * @param array $root (by reference)
      * @param string $path
-     * @access private
      */
     private function mapOutAttributes(&$root, $path)
     {
@@ -736,6 +705,9 @@ class X509
                         if (!\is_bool($map)) {
                             $temp = ASN1::encodeDER($values[$j], $map);
                             $decoded = ASN1::decodeBER($temp);
+                            if (!$decoded) {
+                                continue;
+                            }
                             $values[$j] = ASN1::asn1map($decoded[0], Maps\AttributeValue::MAP);
                         }
                     }
@@ -749,9 +721,8 @@ class X509
      *
      * @param array $root (by reference)
      * @param string $path
-     * @access private
      */
-    private function mapInDNs(&$root, $path)
+    private function mapInDNs(array &$root, $path)
     {
         $dns =& $this->subArray($root, $path);
         if (\is_array($dns)) {
@@ -763,6 +734,9 @@ class X509
                         $map = $this->getMapping($type);
                         if (!\is_bool($map)) {
                             $decoded = ASN1::decodeBER($value);
+                            if (!$decoded) {
+                                continue;
+                            }
                             $value = ASN1::asn1map($decoded[0], $map);
                         }
                     }
@@ -776,9 +750,8 @@ class X509
      *
      * @param array $root (by reference)
      * @param string $path
-     * @access private
      */
-    private function mapOutDNs(&$root, $path)
+    private function mapOutDNs(array &$root, $path)
     {
         $dns =& $this->subArray($root, $path);
         if (\is_array($dns)) {
@@ -802,7 +775,6 @@ class X509
      * Associate an extension ID to an extension mapping
      *
      * @param string $extnId
-     * @access private
      * @return mixed
      */
     private function getMapping($extnId)
@@ -908,8 +880,8 @@ class X509
      * Load an X.509 certificate as a certificate authority
      *
      * @param string $cert
-     * @access public
      * @return bool
+     * @removed in phpseclib 4.0.0
      */
     public function loadCA($cert)
     {
@@ -967,7 +939,6 @@ class X509
      * not bar.foo.a.com. f*.com matches foo.com but not bar.com.
      *
      * @param string $url
-     * @access public
      * @return bool
      */
     public function validateURL($url)
@@ -982,7 +953,8 @@ class X509
         if ($names = $this->getExtension('id-ce-subjectAltName')) {
             foreach ($names as $name) {
                 foreach ($name as $key => $value) {
-                    $value = \str_replace(['.', '*'], ['\\.', '[^.]*'], $value);
+                    $value = \preg_quote($value);
+                    $value = \str_replace('\\*', '[^.]*', $value);
                     switch ($key) {
                         case 'dNSName':
                             /* From RFC2818 "HTTP over TLS":
@@ -1012,7 +984,7 @@ class X509
         }
         if ($value = $this->getDNProp('id-at-commonName')) {
             $value = \str_replace(['.', '*'], ['\\.', '[^.]*'], $value[0]);
-            return \preg_match('#^' . $value . '$#', $components['host']);
+            return \preg_match('#^' . $value . '$#', $components['host']) === 1;
         }
         return \false;
     }
@@ -1021,9 +993,9 @@ class X509
      *
      * If $date isn't defined it is assumed to be the current date.
      *
-     * @param DateTimeInterface|string $date optional
-     * @access public
-     * @return boolean
+     * @param \DateTimeInterface|string $date optional
+     * @return bool
+     * @removed in phpseclib 4.0.0
      */
     public function validateDate($date = null)
     {
@@ -1031,24 +1003,27 @@ class X509
             return \false;
         }
         if (!isset($date)) {
-            $date = new DateTimeImmutable(null, new DateTimeZone(@\date_default_timezone_get()));
+            $date = new \DateTimeImmutable('now', new \DateTimeZone(@\date_default_timezone_get()));
         }
         $notBefore = $this->currentCert['tbsCertificate']['validity']['notBefore'];
         $notBefore = isset($notBefore['generalTime']) ? $notBefore['generalTime'] : $notBefore['utcTime'];
         $notAfter = $this->currentCert['tbsCertificate']['validity']['notAfter'];
         $notAfter = isset($notAfter['generalTime']) ? $notAfter['generalTime'] : $notAfter['utcTime'];
         if (\is_string($date)) {
-            $date = new DateTimeImmutable($date, new DateTimeZone(@\date_default_timezone_get()));
+            $date = new \DateTimeImmutable($date, new \DateTimeZone(@\date_default_timezone_get()));
         }
-        $notBefore = new DateTimeImmutable($notBefore, new DateTimeZone(@\date_default_timezone_get()));
-        $notAfter = new DateTimeImmutable($notAfter, new DateTimeZone(@\date_default_timezone_get()));
+        $notBefore = new \DateTimeImmutable($notBefore, new \DateTimeZone(@\date_default_timezone_get()));
+        $notAfter = new \DateTimeImmutable($notAfter, new \DateTimeZone(@\date_default_timezone_get()));
         return $date >= $notBefore && $date <= $notAfter;
     }
     /**
      * Fetches a URL
      *
+     * If a fetch callback is set via setURLFetchCallback(), the host is resolved
+     * once and the connection is pinned to that IP (the callback judges the
+     * resolved IP, preventing DNS-rebinding bypass).
+     *
      * @param string $url
-     * @access private
      * @return bool|string
      */
     private static function fetchURL($url)
@@ -1057,21 +1032,56 @@ class X509
             return \false;
         }
         $parts = \parse_url($url);
+        if ($parts === \false || !isset($parts['scheme']) || !isset($parts['host'])) {
+            return \false;
+        }
+        $host = $parts['host'];
+        $port = isset($parts['port']) ? $parts['port'] : 80;
+        if (isset(self::$urlFetchCallback)) {
+            if (\filter_var($host, \FILTER_VALIDATE_IP)) {
+                $ip = $host;
+                // unwrap IPv4-mapped IPv6 so the callback judges the real v4 address
+                if (\preg_match('/^::ffff:(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})$/i', $ip, $m)) {
+                    $ip = $m[1];
+                }
+            } else {
+                $records = \dns_get_record($host, \DNS_A | \DNS_AAAA);
+                if (!$records) {
+                    return \false;
+                }
+                if (isset($records[0]['ip'])) {
+                    $ip = $records[0]['ip'];
+                } elseif (isset($records[0]['ipv6'])) {
+                    $ip = $records[0]['ipv6'];
+                } else {
+                    return \false;
+                }
+            }
+            if (!\call_user_func(self::$urlFetchCallback, $host, $ip, $port, $parts['scheme'])) {
+                return \false;
+            }
+            $target = \strpos($ip, ':') !== \false ? "[{$ip}]" : $ip;
+        } else {
+            $target = $host;
+        }
         $data = '';
         switch ($parts['scheme']) {
             case 'http':
-                $fsock = @\fsockopen($parts['host'], isset($parts['port']) ? $parts['port'] : 80);
+                $fsock = @\fsockopen($target, $port);
                 if (!$fsock) {
                     return \false;
                 }
-                \fputs($fsock, "GET {$parts['path']} HTTP/1.0\r\n");
-                \fputs($fsock, "Host: {$parts['host']}\r\n\r\n");
+                $path = isset($parts['path']) ? $parts['path'] : '/';
+                if (isset($parts['query'])) {
+                    $path .= '?' . $parts['query'];
+                }
+                \fputs($fsock, "GET {$path} HTTP/1.0\r\n");
+                \fputs($fsock, "Host: {$host}\r\n\r\n");
                 $line = \fgets($fsock, 1024);
-                if (\strlen($line) < 3) {
+                if ($line === \false || \strlen($line) < 3) {
                     return \false;
                 }
-                \preg_match('#HTTP/1.\\d (\\d{3})#', $line, $temp);
-                if ($temp[1] != '200') {
+                if (!\preg_match('#HTTP/1.\\d (\\d{3})#', $line, $temp) || $temp[1] != '200') {
                     return \false;
                 }
                 // skip the rest of the headers in the http response
@@ -1085,6 +1095,10 @@ class X509
                     $data .= $temp;
                 }
                 break;
+            //case 'ftp':
+            //case 'ldap':
+            default:
+                return \false;
         }
         return $data;
     }
@@ -1095,7 +1109,6 @@ class X509
      *
      * @param bool $caonly
      * @param int $count
-     * @access private
      * @return bool
      */
     private function testForIntermediate($caonly, $count)
@@ -1155,8 +1168,8 @@ class X509
      * The behavior of this function is inspired by {@link http://php.net/openssl-verify openssl_verify}.
      *
      * @param bool $caonly optional
-     * @access public
      * @return mixed
+     * @changed in phpseclib 4.0.0
      */
     public function validateSignature($caonly = \true)
     {
@@ -1169,7 +1182,6 @@ class X509
      *
      * @param bool $caonly
      * @param int $count
-     * @access private
      * @return mixed
      */
     private function validateSignatureCountable($caonly, $count)
@@ -1278,8 +1290,7 @@ class X509
      * @param string $signatureAlgorithm
      * @param string $signature
      * @param string $signatureSubject
-     * @access private
-     * @throws \phpseclib3\Exception\UnsupportedAlgorithmException if the algorithm is unsupported
+     * @throws UnsupportedAlgorithmException if the algorithm is unsupported
      * @return bool
      */
     private function validateSignatureHelper($publicKeyAlgorithm, $publicKey, $signatureAlgorithm, $signature, $signatureSubject)
@@ -1291,6 +1302,8 @@ class X509
             case 'rsaEncryption':
                 $key = RSA::loadFormat('PKCS8', $publicKey);
                 switch ($signatureAlgorithm) {
+                    case 'id-RSASSA-PSS':
+                        break;
                     case 'md2WithRSAEncryption':
                     case 'md5WithRSAEncryption':
                     case 'sha1WithRSAEncryption':
@@ -1347,7 +1360,6 @@ class X509
      * that we set a recursion limit. A negative number means that there is no recursion limit.
      *
      * @param int $count
-     * @access public
      */
     public static function setRecurLimit($count)
     {
@@ -1356,7 +1368,7 @@ class X509
     /**
      * Prevents URIs from being automatically retrieved
      *
-     * @access public
+     * @removed in phpseclib 4.0.0
      */
     public static function disableURLFetch()
     {
@@ -1365,7 +1377,7 @@ class X509
     /**
      * Allows URIs to be automatically retrieved
      *
-     * @access public
+     * @removed in phpseclib 4.0.0
      */
     public static function enableURLFetch()
     {
@@ -1377,8 +1389,8 @@ class X509
      * Takes in a base64 encoded "blob" and returns a human readable IP address
      *
      * @param string $ip
-     * @access private
      * @return string
+     * @removed in phpseclib 4.0.0
      */
     public static function decodeIP($ip)
     {
@@ -1390,8 +1402,8 @@ class X509
      * Takes in a base64 encoded "blob" and returns a human readable IP address / mask
      *
      * @param string $ip
-     * @access private
      * @return array
+     * @removed in phpseclib 4.0.0
      */
     public static function decodeNameConstraintIP($ip)
     {
@@ -1406,8 +1418,8 @@ class X509
      * Takes a human readable IP address into a base64-encoded "blob"
      *
      * @param string|array $ip
-     * @access private
      * @return string
+     * @removed in phpseclib 4.0.0
      */
     public static function encodeIP($ip)
     {
@@ -1417,12 +1429,25 @@ class X509
      * "Normalizes" a Distinguished Name property
      *
      * @param string $propName
-     * @access private
      * @return mixed
      */
     private function translateDNProp($propName)
     {
         switch (\strtolower($propName)) {
+            case 'jurisdictionofincorporationcountryname':
+            case 'jurisdictioncountryname':
+            case 'jurisdictionc':
+                return 'jurisdictionOfIncorporationCountryName';
+            case 'jurisdictionofincorporationstateorprovincename':
+            case 'jurisdictionstateorprovincename':
+            case 'jurisdictionst':
+                return 'jurisdictionOfIncorporationStateOrProvinceName';
+            case 'jurisdictionlocalityname':
+            case 'jurisdictionl':
+                return 'jurisdictionLocalityName';
+            case 'id-at-businesscategory':
+            case 'businesscategory':
+                return 'id-at-businessCategory';
             case 'id-at-countryname':
             case 'countryname':
             case 'c':
@@ -1481,6 +1506,9 @@ class X509
             case 'organizationalunitname':
             case 'ou':
                 return 'id-at-organizationalUnitName';
+            case 'id-at-organizationidentifier':
+            case 'organizationIdentifier':
+                return 'id-at-organizationIdentifier';
             case 'id-at-pseudonym':
             case 'pseudonym':
                 return 'id-at-pseudonym';
@@ -1510,8 +1538,8 @@ class X509
      * @param string $propName
      * @param mixed $propValue
      * @param string $type optional
-     * @access public
      * @return bool
+     * @removed in phpseclib 4.0.0
      */
     public function setDNProp($propName, $propValue, $type = 'utf8String')
     {
@@ -1533,7 +1561,7 @@ class X509
      * Remove Distinguished Name properties
      *
      * @param string $propName
-     * @access public
+     * @removed in phpseclib 4.0.0
      */
     public function removeDNProp($propName)
     {
@@ -1563,7 +1591,7 @@ class X509
      * @param array $dn optional
      * @param bool $withType optional
      * @return mixed
-     * @access public
+     * @removed in phpseclib 4.0.0
      */
     public function getDNProp($propName, $dn = null, $withType = \false)
     {
@@ -1605,6 +1633,9 @@ class X509
                         $map = $this->getMapping($propName);
                         if (!\is_bool($map)) {
                             $decoded = ASN1::decodeBER($v);
+                            if (!$decoded) {
+                                return \false;
+                            }
                             $v = ASN1::asn1map($decoded[0], $map);
                         }
                     }
@@ -1620,8 +1651,8 @@ class X509
      * @param mixed $dn
      * @param bool $merge optional
      * @param string $type optional
-     * @access public
      * @return bool
+     * @changed in phpseclib 4.0.0
      */
     public function setDN($dn, $merge = \false, $type = 'utf8String')
     {
@@ -1658,8 +1689,8 @@ class X509
      *
      * @param mixed $format optional
      * @param array $dn optional
-     * @access public
-     * @return array|bool
+     * @return array|bool|string
+     * @changed in phpseclib 4.0.0
      */
     public function getDN($format = self::DN_ARRAY, $dn = null)
     {
@@ -1708,8 +1739,8 @@ class X509
                 $dn = $this->getDN(self::DN_CANON, $dn);
                 $hash = new Hash('sha1');
                 $hash = $hash->hash($dn);
-                \extract(\unpack('Vhash', $hash));
-                return \strtolower(Hex::encode(\pack('N', $hash)));
+                $hash = \unpack('Vhash', $hash)['hash'];
+                return \strtolower(Strings::bin2hex(\pack('N', $hash)));
         }
         // Default is to return a string.
         $start = \true;
@@ -1791,8 +1822,8 @@ class X509
      * Get the Distinguished Name for a certificate/crl issuer
      *
      * @param int $format optional
-     * @access public
      * @return mixed
+     * @changed in phpseclib 4.0.0
      */
     public function getIssuerDN($format = self::DN_ARRAY)
     {
@@ -1811,8 +1842,8 @@ class X509
      * Alias of getDN()
      *
      * @param int $format optional
-     * @access public
      * @return mixed
+     * @changed in phpseclib 4.0.0
      */
     public function getSubjectDN($format = self::DN_ARRAY)
     {
@@ -1833,8 +1864,8 @@ class X509
      *
      * @param string $propName
      * @param bool $withType optional
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function getIssuerDNProp($propName, $withType = \false)
     {
@@ -1853,8 +1884,8 @@ class X509
      *
      * @param string $propName
      * @param bool $withType optional
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function getSubjectDNProp($propName, $withType = \false)
     {
@@ -1873,17 +1904,14 @@ class X509
     /**
      * Get the certificate chain for the current cert
      *
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function getChain()
     {
         $chain = [$this->currentCert];
         if (!\is_array($this->currentCert) || !isset($this->currentCert['tbsCertificate'])) {
             return \false;
-        }
-        if (empty($this->CAs)) {
-            return $chain;
         }
         while (\true) {
             $currentCert = $chain[\count($chain) - 1];
@@ -1916,8 +1944,8 @@ class X509
     /**
      * Returns the current cert
      *
-     * @access public
      * @return array|bool
+     * @removed in phpseclib 4.0.0
      */
     public function &getCurrentCert()
     {
@@ -1929,8 +1957,7 @@ class X509
      * Key needs to be a \phpseclib3\Crypt\RSA object
      *
      * @param PublicKey $key
-     * @access public
-     * @return bool
+     * @return void
      */
     public function setPublicKey(PublicKey $key)
     {
@@ -1942,7 +1969,7 @@ class X509
      * Key needs to be a \phpseclib3\Crypt\RSA object
      *
      * @param PrivateKey $key
-     * @access public
+     * @removed in phpseclib 4.0.0
      */
     public function setPrivateKey(PrivateKey $key)
     {
@@ -1954,7 +1981,7 @@ class X509
      * Used for SPKAC CSR's
      *
      * @param string $challenge
-     * @access public
+     * @removed in phpseclib 4.0.0
      */
     public function setChallenge($challenge)
     {
@@ -1965,7 +1992,6 @@ class X509
      *
      * Returns a \phpseclib3\Crypt\RSA object or a false.
      *
-     * @access public
      * @return mixed
      */
     public function getPublicKey()
@@ -2006,7 +2032,7 @@ class X509
      * @param string $csr
      * @param int $mode
      * @return mixed
-     * @access public
+     * @removed in phpseclib 4.0.0
      */
     public function loadCSR($csr, $mode = self::FORMAT_AUTO_DETECT)
     {
@@ -2035,7 +2061,7 @@ class X509
             return \false;
         }
         $decoded = ASN1::decodeBER($csr);
-        if (empty($decoded)) {
+        if (!$decoded) {
             $this->currentCert = \false;
             return \false;
         }
@@ -2062,10 +2088,10 @@ class X509
      *
      * @param array $csr
      * @param int $format optional
-     * @access public
      * @return string
+     * @removed in phpseclib 4.0.0
      */
-    public function saveCSR($csr, $format = self::FORMAT_PEM)
+    public function saveCSR(array $csr, $format = self::FORMAT_PEM)
     {
         if (!\is_array($csr) || !isset($csr['certificationRequestInfo'])) {
             return \false;
@@ -2088,7 +2114,7 @@ class X509
                 return $csr;
             // case self::FORMAT_PEM:
             default:
-                return "-----BEGIN CERTIFICATE REQUEST-----\r\n" . \chunk_split(Base64::encode($csr), 64) . '-----END CERTIFICATE REQUEST-----';
+                return "-----BEGIN CERTIFICATE REQUEST-----\r\n" . \chunk_split(Strings::base64_encode($csr), 64) . '-----END CERTIFICATE REQUEST-----';
         }
     }
     /**
@@ -2099,8 +2125,8 @@ class X509
      * https://developer.mozilla.org/en-US/docs/HTML/Element/keygen
      *
      * @param string $spkac
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function loadSPKAC($spkac)
     {
@@ -2114,7 +2140,7 @@ class X509
         // see http://www.w3.org/html/wg/drafts/html/master/forms.html#signedpublickeyandchallenge
         // OpenSSL produces SPKAC's that are preceded by the string SPKAC=
         $temp = \preg_replace('#(?:SPKAC=)|[ \\r\\n\\\\]#', '', $spkac);
-        $temp = \preg_match('#^[a-zA-Z\\d/+]*={0,2}$#', $temp) ? Base64::decode($temp) : \false;
+        $temp = \preg_match('#^[a-zA-Z\\d/+]*={0,2}$#', $temp) ? Strings::base64_decode($temp) : \false;
         if ($temp != \false) {
             $spkac = $temp;
         }
@@ -2124,12 +2150,12 @@ class X509
             return \false;
         }
         $decoded = ASN1::decodeBER($spkac);
-        if (empty($decoded)) {
+        if (!$decoded) {
             $this->currentCert = \false;
             return \false;
         }
         $spkac = ASN1::asn1map($decoded[0], Maps\SignedPublicKeyAndChallenge::MAP);
-        if (!isset($spkac) || $spkac === \false) {
+        if (!isset($spkac) || !\is_array($spkac)) {
             $this->currentCert = \false;
             return \false;
         }
@@ -2148,10 +2174,10 @@ class X509
      *
      * @param array $spkac
      * @param int $format optional
-     * @access public
      * @return string
+     * @removed in phpseclib 4.0.0
      */
-    public function saveSPKAC($spkac, $format = self::FORMAT_PEM)
+    public function saveSPKAC(array $spkac, $format = self::FORMAT_PEM)
     {
         if (!\is_array($spkac) || !isset($spkac['publicKeyAndChallenge'])) {
             return \false;
@@ -2172,7 +2198,7 @@ class X509
             default:
                 // OpenSSL's implementation of SPKAC requires the SPKAC be preceded by SPKAC= and since there are pretty much
                 // no other SPKAC decoders phpseclib will use that same format
-                return 'SPKAC=' . Base64::encode($spkac);
+                return 'SPKAC=' . Strings::base64_encode($spkac);
         }
     }
     /**
@@ -2181,7 +2207,7 @@ class X509
      * @param string $crl
      * @param int $mode
      * @return mixed
-     * @access public
+     * @removed in phpseclib 4.0.0
      */
     public function loadCRL($crl, $mode = self::FORMAT_AUTO_DETECT)
     {
@@ -2203,7 +2229,7 @@ class X509
             return \false;
         }
         $decoded = ASN1::decodeBER($crl);
-        if (empty($decoded)) {
+        if (!$decoded) {
             $this->currentCert = \false;
             return \false;
         }
@@ -2237,10 +2263,10 @@ class X509
      *
      * @param array $crl
      * @param int $format optional
-     * @access public
      * @return string
+     * @removed in phpseclib 4.0.0
      */
-    public function saveCRL($crl, $format = self::FORMAT_PEM)
+    public function saveCRL(array $crl, $format = self::FORMAT_PEM)
     {
         if (!\is_array($crl) || !isset($crl['tbsCertList'])) {
             return \false;
@@ -2270,7 +2296,7 @@ class X509
                 return $crl;
             // case self::FORMAT_PEM:
             default:
-                return "-----BEGIN X509 CRL-----\r\n" . \chunk_split(Base64::encode($crl), 64) . '-----END X509 CRL-----';
+                return "-----BEGIN X509 CRL-----\r\n" . \chunk_split(Strings::base64_encode($crl), 64) . '-----END X509 CRL-----';
         }
     }
     /**
@@ -2282,7 +2308,6 @@ class X509
      * by choosing utcTime iff year of date given is before 2050 and generalTime else.
      *
      * @param string $date in format date('D, d M Y H:i:s O')
-     * @access private
      * @return array|Element
      */
     private function timeField($date)
@@ -2290,7 +2315,7 @@ class X509
         if ($date instanceof Element) {
             return $date;
         }
-        $dateObj = new DateTimeImmutable($date, new DateTimeZone('GMT'));
+        $dateObj = new \DateTimeImmutable($date, new \DateTimeZone('GMT'));
         $year = $dateObj->format('Y');
         // the same way ASN1.php parses this
         if ($year < 2050) {
@@ -2306,12 +2331,10 @@ class X509
      * $subject can be either an existing X.509 cert (if you want to resign it),
      * a CSR or something with the DN and public key explicitly set.
      *
-     * @param \phpseclib3\File\X509 $issuer
-     * @param \phpseclib3\File\X509 $subject
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
-    public function sign($issuer, $subject)
+    public function sign(X509 $issuer, X509 $subject)
     {
         if (!\is_object($issuer->privateKey) || empty($issuer->dn)) {
             return \false;
@@ -2322,12 +2345,6 @@ class X509
         $currentCert = isset($this->currentCert) ? $this->currentCert : null;
         $signatureSubject = isset($this->signatureSubject) ? $this->signatureSubject : null;
         $signatureAlgorithm = self::identifySignatureAlgorithm($issuer->privateKey);
-        if ($signatureAlgorithm != 'id-RSASSA-PSS') {
-            $signatureAlgorithm = ['algorithm' => $signatureAlgorithm];
-        } else {
-            $r = PSS::load($issuer->privateKey->withPassword()->toString('PSS'));
-            $signatureAlgorithm = ['algorithm' => 'id-RSASSA-PSS', 'parameters' => PSS::savePSSParams($r)];
-        }
         if (isset($subject->currentCert) && \is_array($subject->currentCert) && isset($subject->currentCert['tbsCertificate'])) {
             $this->currentCert = $subject->currentCert;
             $this->currentCert['tbsCertificate']['signature'] = $signatureAlgorithm;
@@ -2357,9 +2374,9 @@ class X509
             if (!isset($subject->publicKey)) {
                 return \false;
             }
-            $startDate = new DateTimeImmutable('now', new DateTimeZone(@\date_default_timezone_get()));
+            $startDate = new \DateTimeImmutable('now', new \DateTimeZone(@\date_default_timezone_get()));
             $startDate = !empty($this->startDate) ? $this->startDate : $startDate->format('D, d M Y H:i:s O');
-            $endDate = new DateTimeImmutable('+1 year', new DateTimeZone(@\date_default_timezone_get()));
+            $endDate = new \DateTimeImmutable('+1 year', new \DateTimeZone(@\date_default_timezone_get()));
             $endDate = !empty($this->endDate) ? $this->endDate : $endDate->format('D, d M Y H:i:s O');
             /* "The serial number MUST be a positive integer"
                            "Conforming CAs MUST NOT use serialNumber values longer than 20 octets."
@@ -2459,8 +2476,8 @@ class X509
     /**
      * Sign a CSR
      *
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function signCSR()
     {
@@ -2475,13 +2492,13 @@ class X509
         $signatureSubject = isset($this->signatureSubject) ? $this->signatureSubject : null;
         $signatureAlgorithm = self::identifySignatureAlgorithm($this->privateKey);
         if (isset($this->currentCert) && \is_array($this->currentCert) && isset($this->currentCert['certificationRequestInfo'])) {
-            $this->currentCert['signatureAlgorithm']['algorithm'] = $signatureAlgorithm;
+            $this->currentCert['signatureAlgorithm'] = $signatureAlgorithm;
             if (!empty($this->dn)) {
                 $this->currentCert['certificationRequestInfo']['subject'] = $this->dn;
             }
             $this->currentCert['certificationRequestInfo']['subjectPKInfo'] = $publicKey;
         } else {
-            $this->currentCert = ['certificationRequestInfo' => ['version' => 'v1', 'subject' => $this->dn, 'subjectPKInfo' => $publicKey], 'signatureAlgorithm' => ['algorithm' => $signatureAlgorithm], 'signature' => \false];
+            $this->currentCert = ['certificationRequestInfo' => ['version' => 'v1', 'subject' => $this->dn, 'subjectPKInfo' => $publicKey, 'attributes' => []], 'signatureAlgorithm' => $signatureAlgorithm, 'signature' => \false];
         }
         // resync $this->signatureSubject
         // save $certificationRequestInfo in case there are any \phpseclib3\File\ASN1\Element objects in it
@@ -2497,8 +2514,8 @@ class X509
     /**
      * Sign a SPKAC
      *
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function signSPKAC()
     {
@@ -2514,7 +2531,7 @@ class X509
         $signatureAlgorithm = self::identifySignatureAlgorithm($this->privateKey);
         // re-signing a SPKAC seems silly but since everything else supports re-signing why not?
         if (isset($this->currentCert) && \is_array($this->currentCert) && isset($this->currentCert['publicKeyAndChallenge'])) {
-            $this->currentCert['signatureAlgorithm']['algorithm'] = $signatureAlgorithm;
+            $this->currentCert['signatureAlgorithm'] = $signatureAlgorithm;
             $this->currentCert['publicKeyAndChallenge']['spki'] = $publicKey;
             if (!empty($this->challenge)) {
                 // the bitwise AND ensures that the output is a valid IA5String
@@ -2529,7 +2546,7 @@ class X509
                 // we could alternatively do this instead if we ignored the specs:
                 // Random::string(8) & str_repeat("\x7F", 8)
                 'challenge' => !empty($this->challenge) ? $this->challenge : '',
-            ], 'signatureAlgorithm' => ['algorithm' => $signatureAlgorithm], 'signature' => \false];
+            ], 'signatureAlgorithm' => $signatureAlgorithm, 'signature' => \false];
         }
         // resync $this->signatureSubject
         // save $publicKeyAndChallenge in case there are any \phpseclib3\File\ASN1\Element objects in it
@@ -2547,12 +2564,10 @@ class X509
      *
      * $issuer's private key needs to be loaded.
      *
-     * @param \phpseclib3\File\X509 $issuer
-     * @param \phpseclib3\File\X509 $crl
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
-    public function signCRL($issuer, $crl)
+    public function signCRL(X509 $issuer, X509 $crl)
     {
         if (!\is_object($issuer->privateKey) || empty($issuer->dn)) {
             return \false;
@@ -2560,20 +2575,20 @@ class X509
         $currentCert = isset($this->currentCert) ? $this->currentCert : null;
         $signatureSubject = isset($this->signatureSubject) ? $this->signatureSubject : null;
         $signatureAlgorithm = self::identifySignatureAlgorithm($issuer->privateKey);
-        $thisUpdate = new DateTimeImmutable('now', new DateTimeZone(@\date_default_timezone_get()));
+        $thisUpdate = new \DateTimeImmutable('now', new \DateTimeZone(@\date_default_timezone_get()));
         $thisUpdate = !empty($this->startDate) ? $this->startDate : $thisUpdate->format('D, d M Y H:i:s O');
         if (isset($crl->currentCert) && \is_array($crl->currentCert) && isset($crl->currentCert['tbsCertList'])) {
             $this->currentCert = $crl->currentCert;
-            $this->currentCert['tbsCertList']['signature']['algorithm'] = $signatureAlgorithm;
-            $this->currentCert['signatureAlgorithm']['algorithm'] = $signatureAlgorithm;
+            $this->currentCert['tbsCertList']['signature'] = $signatureAlgorithm;
+            $this->currentCert['signatureAlgorithm'] = $signatureAlgorithm;
         } else {
             $this->currentCert = ['tbsCertList' => [
                 'version' => 'v2',
-                'signature' => ['algorithm' => $signatureAlgorithm],
+                'signature' => $signatureAlgorithm,
                 'issuer' => \false,
                 // this is going to be overwritten later
                 'thisUpdate' => $this->timeField($thisUpdate),
-            ], 'signatureAlgorithm' => ['algorithm' => $signatureAlgorithm], 'signature' => \false];
+            ], 'signatureAlgorithm' => $signatureAlgorithm, 'signature' => \false];
         }
         $tbsCertList =& $this->currentCert['tbsCertList'];
         $tbsCertList['issuer'] = $issuer->dn;
@@ -2601,12 +2616,12 @@ class X509
         $version = isset($tbsCertList['version']) ? $tbsCertList['version'] : 0;
         if (!$version) {
             if (!empty($tbsCertList['crlExtensions'])) {
-                $version = 1;
+                $version = 'v2';
                 // v2.
             } elseif (!empty($tbsCertList['revokedCertificates'])) {
                 foreach ($tbsCertList['revokedCertificates'] as $cert) {
                     if (!empty($cert['crlEntryExtensions'])) {
-                        $version = 1;
+                        $version = 'v2';
                         // v2.
                     }
                 }
@@ -2660,15 +2675,15 @@ class X509
      * Identify signature algorithm from key settings
      *
      * @param PrivateKey $key
-     * @access private
-     * @throws \phpseclib3\Exception\UnsupportedAlgorithmException if the algorithm is unsupported
-     * @return string
+     * @throws UnsupportedAlgorithmException if the algorithm is unsupported
+     * @return array
      */
     private static function identifySignatureAlgorithm(PrivateKey $key)
     {
         if ($key instanceof RSA) {
             if ($key->getPadding() & RSA::SIGNATURE_PSS) {
-                return 'id-RSASSA-PSS';
+                $r = PSS::load($key->withPassword()->toString('PSS'));
+                return ['algorithm' => 'id-RSASSA-PSS', 'parameters' => PSS::savePSSParams($r)];
             }
             switch ($key->getHash()) {
                 case 'md2':
@@ -2678,7 +2693,7 @@ class X509
                 case 'sha256':
                 case 'sha384':
                 case 'sha512':
-                    return $key->getHash() . 'WithRSAEncryption';
+                    return ['algorithm' => $key->getHash() . 'WithRSAEncryption', 'parameters' => null];
             }
             throw new UnsupportedAlgorithmException('The only supported hash algorithms for RSA are: md2, md5, sha1, sha224, sha256, sha384, sha512');
         }
@@ -2687,7 +2702,7 @@ class X509
                 case 'sha1':
                 case 'sha224':
                 case 'sha256':
-                    return 'id-dsa-with-' . $key->getHash();
+                    return ['algorithm' => 'id-dsa-with-' . $key->getHash()];
             }
             throw new UnsupportedAlgorithmException('The only supported hash algorithms for DSA are: sha1, sha224, sha256');
         }
@@ -2695,7 +2710,7 @@ class X509
             switch ($key->getCurve()) {
                 case 'Ed25519':
                 case 'Ed448':
-                    return 'id-' . $key->getCurve();
+                    return ['algorithm' => 'id-' . $key->getCurve()];
             }
             switch ($key->getHash()) {
                 case 'sha1':
@@ -2703,7 +2718,7 @@ class X509
                 case 'sha256':
                 case 'sha384':
                 case 'sha512':
-                    return 'ecdsa-with-' . \strtoupper($key->getHash());
+                    return ['algorithm' => 'ecdsa-with-' . \strtoupper($key->getHash())];
             }
             throw new UnsupportedAlgorithmException('The only supported hash algorithms for EC are: sha1, sha224, sha256, sha384, sha512');
         }
@@ -2712,21 +2727,19 @@ class X509
     /**
      * Set certificate start date
      *
-     * @param DateTimeInterface|string $date
-     * @access public
+     * @param \DateTimeInterface|string $date
      */
     public function setStartDate($date)
     {
-        if (!\is_object($date) || !$date instanceof DateTimeInterface) {
-            $date = new DateTimeImmutable($date, new DateTimeZone(@\date_default_timezone_get()));
+        if (!\is_object($date) || !$date instanceof \DateTimeInterface) {
+            $date = new \DateTimeImmutable($date, new \DateTimeZone(@\date_default_timezone_get()));
         }
         $this->startDate = $date->format('D, d M Y H:i:s O');
     }
     /**
      * Set certificate end date
      *
-     * @param DateTimeInterface|string $date
-     * @access public
+     * @param \DateTimeInterface|string $date
      */
     public function setEndDate($date)
     {
@@ -2742,8 +2755,8 @@ class X509
             $temp = \chr(ASN1::TYPE_GENERALIZED_TIME) . ASN1::encodeLength(\strlen($temp)) . $temp;
             $this->endDate = new Element($temp);
         } else {
-            if (!\is_object($date) || !$date instanceof DateTimeInterface) {
-                $date = new DateTimeImmutable($date, new DateTimeZone(@\date_default_timezone_get()));
+            if (!\is_object($date) || !$date instanceof \DateTimeInterface) {
+                $date = new \DateTimeImmutable($date, new \DateTimeZone(@\date_default_timezone_get()));
             }
             $this->endDate = $date->format('D, d M Y H:i:s O');
         }
@@ -2753,7 +2766,6 @@ class X509
      *
      * @param string $serial
      * @param int $base optional
-     * @access public
      */
     public function setSerialNumber($serial, $base = -256)
     {
@@ -2762,7 +2774,6 @@ class X509
     /**
      * Turns the certificate into a certificate authority
      *
-     * @access public
      */
     public function makeCA()
     {
@@ -2778,9 +2789,8 @@ class X509
      * @param array $root
      * @param string $path
      * @return boolean
-     * @access private
      */
-    private function isSubArrayValid($root, $path)
+    private function isSubArrayValid(array $root, $path)
     {
         if (!\is_array($root)) {
             return \false;
@@ -2809,10 +2819,9 @@ class X509
      * @param array $root
      * @param string $path  absolute path with / as component separator
      * @param bool $create optional
-     * @access private
      * @return array|false
      */
-    private function &subArrayUnchecked(&$root, $path, $create = \false)
+    private function &subArrayUnchecked(array &$root, $path, $create = \false)
     {
         $false = \false;
         foreach (\explode('/', $path) as $i) {
@@ -2832,7 +2841,6 @@ class X509
      * @param array $root
      * @param string $path  absolute path with / as component separator
      * @param bool $create optional
-     * @access private
      * @return array|false
      */
     private function &subArray(&$root, $path, $create = \false)
@@ -2861,7 +2869,6 @@ class X509
      * @param array $root
      * @param string $path optional absolute path with / as component separator
      * @param bool $create optional
-     * @access private
      * @return array|false
      */
     private function &extensions(&$root, $path = null, $create = \false)
@@ -2909,7 +2916,6 @@ class X509
      *
      * @param string $id
      * @param string $path optional
-     * @access private
      * @return bool
      */
     private function removeExtensionHelper($id, $path = null)
@@ -2940,7 +2946,6 @@ class X509
      * @param string $id
      * @param array $cert optional
      * @param string $path optional
-     * @access private
      * @return mixed
      */
     private function getExtensionHelper($id, $cert = null, $path = null)
@@ -2961,7 +2966,6 @@ class X509
      *
      * @param array $cert optional
      * @param string $path optional
-     * @access private
      * @return array
      */
     private function getExtensionsHelper($cert = null, $path = null)
@@ -2983,7 +2987,6 @@ class X509
      * @param bool $critical optional
      * @param bool $replace optional
      * @param string $path optional
-     * @access private
      * @return bool
      */
     private function setExtensionHelper($id, $value, $critical = \false, $replace = \true, $path = null)
@@ -3009,7 +3012,6 @@ class X509
      * Remove a certificate, CSR or CRL Extension
      *
      * @param string $id
-     * @access public
      * @return bool
      */
     public function removeExtension($id)
@@ -3024,7 +3026,6 @@ class X509
      * @param string $id
      * @param array $cert optional
      * @param string $path
-     * @access public
      * @return mixed
      */
     public function getExtension($id, $cert = null, $path = null)
@@ -3036,8 +3037,8 @@ class X509
      *
      * @param array $cert optional
      * @param string $path optional
-     * @access public
      * @return array
+     * @removed in phpseclib 4.0.0
      */
     public function getExtensions($cert = null, $path = null)
     {
@@ -3050,7 +3051,6 @@ class X509
      * @param mixed $value
      * @param bool $critical optional
      * @param bool $replace optional
-     * @access public
      * @return bool
      */
     public function setExtension($id, $value, $critical = \false, $replace = \true)
@@ -3062,8 +3062,8 @@ class X509
      *
      * @param string $id
      * @param int $disposition optional
-     * @access public
      * @return bool
+     * @removed in phpseclib 4.0.0
      */
     public function removeAttribute($id, $disposition = self::ATTR_ALL)
     {
@@ -3109,8 +3109,8 @@ class X509
      * @param string $id
      * @param int $disposition optional
      * @param array $csr optional
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function getAttribute($id, $disposition = self::ATTR_ALL, $csr = null)
     {
@@ -3141,11 +3141,31 @@ class X509
         return \false;
     }
     /**
+     * Get all requested CSR extensions
+     *
+     * Returns the list of extensions if there are any and false if not
+     *
+     * @param array $csr optional
+     * @return mixed
+     * @removed in phpseclib 4.0.0
+     */
+    public function getRequestedCertificateExtensions($csr = null)
+    {
+        if (empty($csr)) {
+            $csr = $this->currentCert;
+        }
+        $requestedExtensions = $this->getAttribute('pkcs-9-at-extensionRequest');
+        if ($requestedExtensions === \false) {
+            return \false;
+        }
+        return $this->getAttribute('pkcs-9-at-extensionRequest')[0];
+    }
+    /**
      * Returns a list of all CSR attributes in use
      *
      * @param array $csr optional
-     * @access public
      * @return array
+     * @removed in phpseclib 4.0.0
      */
     public function getAttributes($csr = null)
     {
@@ -3167,8 +3187,8 @@ class X509
      * @param string $id
      * @param mixed $value
      * @param int $disposition optional
-     * @access public
      * @return bool
+     * @removed in phpseclib 4.0.0
      */
     public function setAttribute($id, $value, $disposition = self::ATTR_ALL)
     {
@@ -3179,6 +3199,7 @@ class X509
         switch ($disposition) {
             case self::ATTR_REPLACE:
                 $disposition = self::ATTR_APPEND;
+            // fall-through
             case self::ATTR_ALL:
                 $this->removeAttribute($id);
                 break;
@@ -3217,7 +3238,6 @@ class X509
      * This is used by the id-ce-authorityKeyIdentifier and the id-ce-subjectKeyIdentifier extensions.
      *
      * @param string $value
-     * @access public
      */
     public function setKeyIdentifier($value)
     {
@@ -3242,8 +3262,8 @@ class X509
      *
      * @param mixed $key optional
      * @param int $method optional
-     * @access public
      * @return string binary key identifier
+     * @removed in phpseclib 4.0.0
      */
     public function computeKeyIdentifier($key = null, $method = 1)
     {
@@ -3262,7 +3282,7 @@ class X509
             case $key instanceof Element:
                 // Assume the element is a bitstring-packed key.
                 $decoded = ASN1::decodeBER($key->element);
-                if (empty($decoded)) {
+                if (!$decoded) {
                     return \false;
                 }
                 $raw = ASN1::asn1map($decoded[0], ['type' => ASN1::TYPE_BIT_STRING]);
@@ -3308,24 +3328,29 @@ class X509
     /**
      * Format a public key as appropriate
      *
-     * @access private
-     * @return array|bool
+     * @return array|false
      */
     private function formatSubjectPublicKey()
     {
         $format = $this->publicKey instanceof RSA && $this->publicKey->getPadding() & RSA::SIGNATURE_PSS ? 'PSS' : 'PKCS8';
         $publicKey = \base64_decode(\preg_replace('#-.+-|[\\r\\n]#', '', $this->publicKey->toString($format)));
         $decoded = ASN1::decodeBER($publicKey);
+        if (!$decoded) {
+            return \false;
+        }
         $mapped = ASN1::asn1map($decoded[0], Maps\SubjectPublicKeyInfo::MAP);
+        if (!\is_array($mapped)) {
+            return \false;
+        }
         $mapped['subjectPublicKey'] = $this->publicKey->toString($format);
         return $mapped;
     }
     /**
      * Set the domain name's which the cert is to be valid for
      *
-     * @param mixed[] ...$domains
-     * @access public
-     * @return array
+     * @param mixed ...$domains
+     * @return void
+     * @removed in phpseclib 4.0.0
      */
     public function setDomain(...$domains)
     {
@@ -3336,8 +3361,8 @@ class X509
     /**
      * Set the IP Addresses's which the cert is to be valid for
      *
-     * @access public
      * @param mixed[] ...$ipAddresses
+     * @removed in phpseclib 4.0.0
      */
     public function setIPAddress(...$ipAddresses)
     {
@@ -3352,11 +3377,10 @@ class X509
     /**
      * Helper function to build domain array
      *
-     * @access private
      * @param string $domain
      * @return array
      */
-    private function dnsName($domain)
+    private static function dnsName($domain)
     {
         return ['dNSName' => $domain];
     }
@@ -3365,7 +3389,6 @@ class X509
      *
      * (IPv6 is not currently supported)
      *
-     * @access private
      * @param string $address
      * @return array
      */
@@ -3379,10 +3402,9 @@ class X509
      * @param array $rclist
      * @param string $serial
      * @param bool $create optional
-     * @access private
      * @return int|false
      */
-    private function revokedCertificate(&$rclist, $serial, $create = \false)
+    private function revokedCertificate(array &$rclist, $serial, $create = \false)
     {
         $serial = new BigInteger($serial);
         foreach ($rclist as $i => $rc) {
@@ -3394,7 +3416,7 @@ class X509
             return \false;
         }
         $i = \count($rclist);
-        $revocationDate = new DateTimeImmutable('now', new DateTimeZone(@\date_default_timezone_get()));
+        $revocationDate = new \DateTimeImmutable('now', new \DateTimeZone(@\date_default_timezone_get()));
         $rclist[] = ['userCertificate' => $serial, 'revocationDate' => $this->timeField($revocationDate->format('D, d M Y H:i:s O'))];
         return $i;
     }
@@ -3403,7 +3425,6 @@ class X509
      *
      * @param string $serial
      * @param string $date optional
-     * @access public
      * @return bool
      */
     public function revoke($serial, $date = null)
@@ -3427,8 +3448,8 @@ class X509
      * Unrevoke a certificate.
      *
      * @param string $serial
-     * @access public
      * @return bool
+     * @removed in phpseclib 4.0.0
      */
     public function unrevoke($serial)
     {
@@ -3445,8 +3466,8 @@ class X509
      * Get a revoked certificate.
      *
      * @param string $serial
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function getRevoked($serial)
     {
@@ -3461,8 +3482,8 @@ class X509
      * List revoked certificates
      *
      * @param array $crl optional
-     * @access public
      * @return array|bool
+     * @removed in phpseclib 4.0.0
      */
     public function listRevoked($crl = null)
     {
@@ -3485,8 +3506,8 @@ class X509
      *
      * @param string $serial
      * @param string $id
-     * @access public
      * @return bool
+     * @removed in phpseclib 4.0.0
      */
     public function removeRevokedCertificateExtension($serial, $id)
     {
@@ -3505,8 +3526,8 @@ class X509
      * @param string $serial
      * @param string $id
      * @param array $crl optional
-     * @access public
      * @return mixed
+     * @removed in phpseclib 4.0.0
      */
     public function getRevokedCertificateExtension($serial, $id, $crl = null)
     {
@@ -3525,7 +3546,6 @@ class X509
      *
      * @param string $serial
      * @param array $crl optional
-     * @access public
      * @return array|bool
      */
     public function getRevokedCertificateExtensions($serial, $crl = null)
@@ -3548,8 +3568,8 @@ class X509
      * @param mixed $value
      * @param bool $critical optional
      * @param bool $replace optional
-     * @access public
      * @return bool
+     * @removed in phpseclib 4.0.0
      */
     public function setRevokedCertificateExtension($serial, $id, $value, $critical = \false, $replace = \true)
     {
@@ -3593,9 +3613,19 @@ class X509
      * @param mixed $value
      * @param bool $critical
      * @param bool $replace
+     * @removed in phpseclib 4.0.0
      */
     public function setExtensionValue($id, $value, $critical = \false, $replace = \false)
     {
         $this->extensionValues[$id] = \compact('critical', 'replace', 'value');
+    }
+    /**
+     * Returns the OID corresponding to a name
+     *
+     * @param ?callable $callback
+     */
+    public static function setURLFetchCallback($callback)
+    {
+        self::$urlFetchCallback = $callback;
     }
 }

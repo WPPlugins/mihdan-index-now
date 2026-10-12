@@ -5,8 +5,6 @@
  *
  * PHP version 5
  *
- * @category  Crypt
- * @package   EC
  * @author    Jim Wigginton <terrafrost@php.net>
  * @copyright 2015 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
@@ -14,23 +12,24 @@
  */
 namespace Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\Formats\Keys;
 
-use Mihdan\IndexNow\Dependencies\ParagonIE\ConstantTime\Hex;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Base as BaseCurve;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Prime as PrimeCurve;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Binary as BinaryCurve;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\TwistedEdwards as TwistedEdwardsCurve;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Common\Functions\Strings;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Math\PrimeField;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Base as BaseCurve;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Binary as BinaryCurve;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Montgomery;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\Prime as PrimeCurve;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\BaseCurves\TwistedEdwards as TwistedEdwardsCurve;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\EC\Curves\Curve25519;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\BadConfigurationException;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedCurveException;
 use Mihdan\IndexNow\Dependencies\phpseclib3\File\ASN1;
 use Mihdan\IndexNow\Dependencies\phpseclib3\File\ASN1\Maps;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\UnsupportedCurveException;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
 /**
  * Generic EC Key Parsing Helper functions
  *
- * @package EC
  * @author  Jim Wigginton <terrafrost@php.net>
- * @access  public
+ * @internal
  */
 trait Common
 {
@@ -200,7 +199,7 @@ trait Common
      * If the key contains an implicit curve phpseclib needs the curve
      * to be explicitly provided
      *
-     * @param \phpseclib3\Crypt\EC\BaseCurves\Base $curve
+     * @param BaseCurve $curve
      */
     public static function setImplicitCurve(BaseCurve $curve)
     {
@@ -211,7 +210,7 @@ trait Common
      * on the curve parameters
      *
      * @param array $params
-     * @return \phpseclib3\Crypt\EC\BaseCurves\Base|false
+     * @return BaseCurve|false
      */
     protected static function loadCurveByParam(array $params)
     {
@@ -261,7 +260,7 @@ trait Common
                     $modulo[] = 0;
                     $curve->setModulo(...$modulo);
                     $len = \ceil($modulo[0] / 8);
-                    $curve->setCoefficients(Hex::encode($data['curve']['a']), Hex::encode($data['curve']['b']));
+                    $curve->setCoefficients(Strings::bin2hex($data['curve']['a']), Strings::bin2hex($data['curve']['b']));
                     $point = self::extractPoint("\x00" . $data['base'], $curve);
                     $curve->setBasePoint(...$point);
                     $curve->setOrder($data['order']);
@@ -278,11 +277,14 @@ trait Common
      * Supports both compressed and uncompressed points
      *
      * @param string $str
-     * @param \phpseclib3\Crypt\EC\BaseCurves\Base $curve
+     * @param BaseCurve $curve
      * @return object[]
      */
     public static function extractPoint($str, BaseCurve $curve)
     {
+        if ($curve instanceof Montgomery) {
+            return [new BigInteger($str, 256)];
+        }
         if ($curve instanceof TwistedEdwardsCurve) {
             // first step of point deciding as discussed at the following URL's:
             // https://tools.ietf.org/html/rfc8032#section-5.1.3
@@ -304,7 +306,7 @@ trait Common
         // the first byte of a bit string represents the number of bits in the last byte that are to be ignored but,
         // currently, bit strings wanting a non-zero amount of bits trimmed are not supported
         if (($val = Strings::shift($str)) != "\x00") {
-            throw new \UnexpectedValueException('extractPoint expects the first byte to be null - not ' . Hex::encode($val));
+            throw new \UnexpectedValueException('extractPoint expects the first byte to be null - not ' . Strings::bin2hex($val));
         }
         if ($str == "\x00") {
             return [];
@@ -320,7 +322,7 @@ trait Common
             \preg_match("#(.)(.{{$order}})(.{{$order}})#s", $str, $matches);
             list(, $w, $x, $y) = $matches;
             if ($w != "\x04") {
-                throw new \UnexpectedValueException('The first byte of an uncompressed point should be 04 - not ' . Hex::encode($val));
+                throw new \UnexpectedValueException('The first byte of an uncompressed point should be 04 - not ' . Strings::bin2hex($val));
             }
             $point = [$curve->convertInteger(new BigInteger($x, 256)), $curve->convertInteger(new BigInteger($y, 256))];
             if (!$curve->verifyPoint($point)) {
@@ -334,7 +336,7 @@ trait Common
      * Encode Parameters
      *
      * @todo Maybe at some point this could be moved to __toString() for each of the curves?
-     * @param \phpseclib3\Crypt\EC\BaseCurves\Base $curve
+     * @param BaseCurve $curve
      * @param bool $returnArray optional
      * @param array $options optional
      * @return string|false
@@ -470,6 +472,46 @@ trait Common
             return $returnArray ? ['specifiedCurve' => $data] : ASN1::encodeDER(['specifiedCurve' => $data], Maps\ECParameters::MAP);
         }
         throw new UnsupportedCurveException('Curve cannot be serialized');
+    }
+    private static function deriveMontgomeryPublicKey(array $components)
+    {
+        $curve = $components['curve'];
+        $dA = $components['dA'];
+        $forcedEngine = EC::getForcedEngine();
+        $useLibsodium = !isset($forcedEngine) && $curve instanceof Curve25519 && \function_exists('sodium_crypto_box_publickey_from_secretkey');
+        if ($forcedEngine === 'libsodium') {
+            $useLibsodium = \true;
+            if (!$curve instanceof Curve25519) {
+                throw new \RuntimeException('Engine libsodium is forced but is not supported for Curve448');
+            }
+            if (!\function_exists('sodium_crypto_box_publickey_from_secretkey')) {
+                throw new BadConfigurationException('Engine libsodium is forced but not available');
+            }
+        }
+        if ($useLibsodium) {
+            //$r = pack('H*', '0900000000000000000000000000000000000000000000000000000000000000');
+            //$QA = sodium_crypto_scalarmult($dA->toBytes(), $r);
+            $QA = \sodium_crypto_box_publickey_from_secretkey(\str_pad($dA->toBytes(), 32, \chr(0), \STR_PAD_LEFT));
+            return [$components['curve']->convertInteger(new BigInteger(\strrev($QA), 256))];
+        }
+        $useOpenSSL = !isset($forcedEngine) && \function_exists('openssl_pkey_get_private');
+        if ($forcedEngine == 'OpenSSL') {
+            $useOpenSSL = \true;
+            if (!\function_exists('openssl_pkey_get_private')) {
+                throw new BadConfigurationException('Engine OpenSSL is forced but is not available');
+            }
+        }
+        if ($useOpenSSL) {
+            $pem = PKCS8::savePrivateKey($dA, $curve, []);
+            $res = \openssl_pkey_get_private($pem);
+            if ($res !== \false && ($details = \openssl_pkey_get_details($res)) !== \false) {
+                $index = $curve instanceof Curve25519 ? 'x25519' : 'x448';
+                return isset($details[$index]['pub_key']) ? [$curve->convertInteger(new BigInteger(\strrev($details[$index]['pub_key']), 256))] : PKCS8::load($details['key'])['QA'];
+            } elseif ($forcedEngine == 'OpenSSL') {
+                throw new BadConfigurationException('Engine OpenSSL is forced but was unable to derive the public key because of ' . \openssl_error_string());
+            }
+        }
+        return [$components['curve']->multiplyPoint($components['curve']->getBasePoint(), $components['dA'])[0]];
     }
     /**
      * Use Specified Curve

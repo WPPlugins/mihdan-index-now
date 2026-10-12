@@ -50,20 +50,12 @@ class Cron {
 	public function clear_log(): bool {
 		global $wpdb;
 
-		$lifetime   = $this->wposa->get_option( 'lifetime', 'logs', 1 );
+		$lifetime   = $this->wposa->get_option( 'lifetime', 'logs', 7 );
 		$table_name = $this->logger->get_logger_table_name();
 
 		$wpdb->query(
 			$wpdb->prepare( "DELETE FROM {$table_name} WHERE DATEDIFF(NOW(), created_at)>=%d", $lifetime )
 		);
-
-		if ( $this->wposa->get_option( 'cron_events', 'logs', 'off' ) === 'on' ) {
-			$data = [
-				'direction' => 'internal',
-			];
-
-			$this->logger->info( 'Old log entries were deleted successfully.', $data );
-		}
 
 		return true;
 	}

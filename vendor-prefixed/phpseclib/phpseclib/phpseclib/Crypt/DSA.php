@@ -21,8 +21,6 @@
  * ?>
  * </code>
  *
- * @category  Crypt
- * @package   DSA
  * @author    Jim Wigginton <terrafrost@php.net>
  * @copyright 2016 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
@@ -31,17 +29,17 @@
 namespace Mihdan\IndexNow\Dependencies\phpseclib3\Crypt;
 
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\Common\AsymmetricKey;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\DSA\Parameters;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\DSA\PrivateKey;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\DSA\PublicKey;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Crypt\DSA\Parameters;
-use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\BadConfigurationException;
 use Mihdan\IndexNow\Dependencies\phpseclib3\Exception\InsufficientSetupException;
+use Mihdan\IndexNow\Dependencies\phpseclib3\Math\BigInteger;
 /**
  * Pure-PHP FIPS 186-4 compliant implementation of DSA.
  *
- * @package DSA
  * @author  Jim Wigginton <terrafrost@php.net>
- * @access  public
+ * @internal
  */
 abstract class DSA extends AsymmetricKey
 {
@@ -49,14 +47,12 @@ abstract class DSA extends AsymmetricKey
      * Algorithm Name
      *
      * @var string
-     * @access private
      */
     const ALGORITHM = 'DSA';
     /**
      * DSA Prime P
      *
-     * @var \phpseclib3\Math\BigInteger
-     * @access private
+     * @var BigInteger
      */
     protected $p;
     /**
@@ -64,51 +60,53 @@ abstract class DSA extends AsymmetricKey
      *
      * Prime divisor of p-1
      *
-     * @var \phpseclib3\Math\BigInteger
-     * @access private
+     * @var BigInteger
      */
     protected $q;
     /**
      * DSA Group Generator G
      *
-     * @var \phpseclib3\Math\BigInteger
-     * @access private
+     * @var BigInteger
      */
     protected $g;
     /**
      * DSA public key value y
      *
-     * @var \phpseclib3\Math\BigInteger
-     * @access private
+     * @var BigInteger
      */
     protected $y;
     /**
      * Signature Format
      *
      * @var string
-     * @access private
      */
     protected $sigFormat;
+    /**
+     * Forced Engine
+     *
+     * @var ?string
+     * @see parent::forceEngine()
+     */
+    protected static $forcedEngine = null;
     /**
      * Signature Format (Short)
      *
      * @var string
-     * @access private
      */
     protected $shortFormat;
     /**
      * Create DSA parameters
      *
-     * @access public
      * @param int $L
      * @param int $N
-     * @return \phpseclib3\Crypt\DSA|bool
+     * @return DSA|bool
      */
     public static function createParameters($L = 2048, $N = 224)
     {
         self::initialize_static_variables();
-        if (!isset(self::$engines['PHP'])) {
-            self::useBestEngine();
+        $class = new \ReflectionClass(static::class);
+        if ($class->isFinal()) {
+            throw new \RuntimeException('createParameters() should not be called from final classes (' . static::class . ')');
         }
         switch (\true) {
             case $N == 160:
@@ -167,26 +165,46 @@ abstract class DSA extends AsymmetricKey
      * Returns the private key, from which the publickey can be extracted
      *
      * @param int[] ...$args
-     * @access public
-     * @return DSA\PrivateKey
+     * @return PrivateKey
      */
     public static function createKey(...$args)
     {
         self::initialize_static_variables();
-        if (!isset(self::$engines['PHP'])) {
-            self::useBestEngine();
+        if (self::$forcedEngine == 'libsodium') {
+            throw new BadConfigurationException('Engine ' . self::$forcedEngine . ' is forced but unsupported for DSA');
+        }
+        if (self::$forcedEngine == 'OpenSSL' && !\defined('OPENSSL_KEYTYPE_DSA')) {
+            throw new BadConfigurationException("Engine OpenSSL is forced but unsupported for DSA");
+        }
+        $class = new \ReflectionClass(static::class);
+        if ($class->isFinal()) {
+            throw new \RuntimeException('createKey() should not be called from final classes (' . static::class . ')');
         }
         if (\count($args) == 2 && \is_int($args[0]) && \is_int($args[1])) {
             $params = self::createParameters($args[0], $args[1]);
+        } elseif (\count($args) == 1 && $args[0] instanceof Parameters) {
+            $params = $args[0];
+        } elseif (!\count($args)) {
+            $params = self::createParameters();
         } else {
-            if (\count($args) == 1 && $args[0] instanceof Parameters) {
-                $params = $args[0];
-            } else {
-                if (!\count($args)) {
-                    $params = self::createParameters();
-                } else {
-                    throw new InsufficientSetupException('Valid parameters are either two integers (L and N), a single DSA object or no parameters at all.');
+            throw new InsufficientSetupException('Valid parameters are either two integers (L and N), a single DSA object or no parameters at all.');
+        }
+        // at this point the only two supported values for self::$forcedEngine are OpenSSL, PHP and null
+        // if it's either OpenSSL or null we'll use OpenSSL (if it's available)
+        if (self::$forcedEngine !== 'PHP' && \defined('OPENSSL_KEYTYPE_DSA')) {
+            $config = [];
+            if (self::$configFile) {
+                $config['config'] = self::$configFile;
+            }
+            $dsa = \openssl_pkey_new($config + ['private_key_type' => \OPENSSL_KEYTYPE_DSA, 'p' => $params->p, 'q' => $params->q, 'g' => $params->g]);
+            if ($dsa && \openssl_pkey_export($dsa, $privatekeystr, null, $config)) {
+                // clear the buffer of error strings stemming from a minimalistic openssl.cnf
+                // https://github.com/php/php-src/issues/11054 talks about other errors this'll pick up
+                while (\openssl_error_string() !== \false) {
                 }
+                return DSA::load($privatekeystr)->withHash($params->hash->getHash())->withSignatureFormat($params->shortFormat);
+            } elseif (isset(self::$forcedEngine)) {
+                throw new BadConfigurationException('Engine OpenSSL is forced but unsupported for DSA');
             }
         }
         $private = new PrivateKey();
@@ -203,23 +221,16 @@ abstract class DSA extends AsymmetricKey
      * OnLoad Handler
      *
      * @return bool
-     * @access protected
-     * @param array $components
      */
-    protected static function onLoad($components)
+    protected static function onLoad(array $components)
     {
-        if (!isset(self::$engines['PHP'])) {
-            self::useBestEngine();
-        }
         if (!isset($components['x']) && !isset($components['y'])) {
             $new = new Parameters();
+        } elseif (isset($components['x'])) {
+            $new = new PrivateKey();
+            $new->x = $components['x'];
         } else {
-            if (isset($components['x'])) {
-                $new = new PrivateKey();
-                $new->x = $components['x'];
-            } else {
-                $new = new PublicKey();
-            }
+            $new = new PublicKey();
         }
         $new->p = $components['p'];
         $new->q = $components['q'];
@@ -245,24 +256,11 @@ abstract class DSA extends AsymmetricKey
      *
      * More specifically, this L (the length of DSA Prime P) and N (the length of DSA Group Order q)
      *
-     * @access public
      * @return array
      */
     public function getLength()
     {
         return ['L' => $this->p->getLength(), 'N' => $this->q->getLength()];
-    }
-    /**
-     * Returns the current engine being used
-     *
-     * @see self::useInternalEngine()
-     * @see self::useBestEngine()
-     * @access public
-     * @return string
-     */
-    public function getEngine()
-    {
-        return self::$engines['OpenSSL'] && \in_array($this->hash->getHash(), \openssl_get_md_methods()) ? 'OpenSSL' : 'PHP';
     }
     /**
      * Returns the parameters
@@ -271,7 +269,6 @@ abstract class DSA extends AsymmetricKey
      * value.
      *
      * @see self::getPublicKey()
-     * @access public
      * @return mixed
      */
     public function getParameters()
@@ -285,7 +282,6 @@ abstract class DSA extends AsymmetricKey
      *
      * Valid values are: ASN1, SSH2, Raw
      *
-     * @access public
      * @param string $format
      */
     public function withSignatureFormat($format)
@@ -298,7 +294,6 @@ abstract class DSA extends AsymmetricKey
     /**
      * Returns the signature format currently being used
      *
-     * @access public
      */
     public function getSignatureFormat()
     {

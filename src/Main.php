@@ -1,40 +1,34 @@
 <?php
-/**
- * Main class.
- *
- * @package mihdan-index-now
- */
 
 namespace Mihdan\IndexNow;
 
 use Mihdan\IndexNow\Logger\Logger;
+use Mihdan\IndexNow\Migrations\Migrations;
 use Mihdan\IndexNow\Providers\Bing\BingIndexNow;
 use Mihdan\IndexNow\Providers\Bing\BingWebmaster;
 use Mihdan\IndexNow\Providers\Google\GoogleWebmaster;
 use Mihdan\IndexNow\Providers\IndexNow\IndexNow;
 use Mihdan\IndexNow\Providers\Seznam\SeznamIndexNow;
+use Mihdan\IndexNow\Providers\Naver\NaverIndexNow;
 use Mihdan\IndexNow\Providers\Yandex\YandexIndexNow;
 use Mihdan\IndexNow\Providers\Yandex\YandexWebmaster;
-use Mihdan\IndexNow\Views\HelpTab;
-use Mihdan\IndexNow\Views\Log_List_Table;
+use Mihdan\IndexNow\SEOCore\FeatureGate\FeatureGate;
+use Mihdan\IndexNow\SEOCore\Notifications\Notifications;
+use Mihdan\IndexNow\SEOCore\SEOCoreInit;
 use Mihdan\IndexNow\Views\Settings;
+use Mihdan\IndexNow\Views\UpsellAdminPages;
 use Mihdan\IndexNow\Views\WPOSA;
-use WP_Post;
 use WP_List_Table;
-use Mihdan\IndexNow\Dependencies\Auryn\Injector;
-use Mihdan\IndexNow\Dependencies\Auryn\InjectionException;
-use Mihdan\IndexNow\Dependencies\Auryn\ConfigException;
+use WP_Site;
 
-/**
- * Class Main.
- */
-class Main {
+class Main
+{
 	/**
 	 * DIC container.
 	 *
-	 * @var Injector $injector
+	 * @var Container $container
 	 */
-	private $injector;
+	public $container;
 
 	/**
 	 * Settings instance.
@@ -50,83 +44,210 @@ class Main {
 	 */
 	private $logger;
 
-	/**
-	 * Constructor.
-	 *
-	 * @param Injector $injector Injector instnace.
-	 */
-	public function __construct( Injector $injector ) {
-		$this->injector = $injector;
+	public function __construct(Container $container)
+	{
+		$this->container = $container;
 	}
 
-	public function init() {
+	public function init()
+	{
 		$this->load_requirements();
 		$this->setup_hooks();
 
-		do_action( 'mihdan_index_now/init', $this );
+		SEOCoreInit::get_instance();
+
+		do_action('crawlwp/init', $this);
 	}
 
 	/**
-	 * Make a class from DIC.
-	 *
-	 * @param string $class_name Full class name.
-	 * @param array  $args List of arguments.
+	 * @param string $class_name
 	 *
 	 * @return mixed
+	 * @throws \Exception
 	 *
-	 * @throws InjectionException If a cyclic gets detected when provisioning.
-	 * @throws ConfigException If $nameOrInstance is not a string or an object.
+	 * @todo remove in future as this was a helper to prevent fatal error when upgrading
+	 *
 	 */
-	public function make( string $class_name, array $args = [] ) {
-		return $this->injector->share( $class_name )->make( $class_name, $args );
+	public function make(string $class_name)
+	{
+		return $this->container->make($class_name);
 	}
 
-	private function load_requirements() {
-
-		if ( ! function_exists( 'dbDelta' ) ) {
+	private function load_requirements()
+	{
+		if (!function_exists('dbDelta')) {
 			require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		}
 
-		$this->logger = $this->make( Logger::class );
+		BackgroundProcess\Dispatch::get_instance();
 
-		$wposa = $this->make(
+		$this->logger = $this->container->make(Logger::class);
+
+		$this->container->set(
 			WPOSA::class,
-			[
-				':plugin_name'    => Utils::get_plugin_name(),
-				':plugin_version' => Utils::get_plugin_version(),
-				':plugin_slug'    => Utils::get_plugin_slug(),
-				':plugin_prefix'  => Utils::get_plugin_prefix(),
-			]
+			function (Container $c) {
+				return new WPOSA(
+					Utils::get_plugin_name(),
+					Utils::get_plugin_version(),
+					Utils::get_plugin_slug(),
+					Utils::get_plugin_prefix(),
+					''
+				);
+			}
 		);
 
-		$this->wposa = $wposa;
+		$this->wposa = $this->container->get(WPOSA::class);
 		$this->wposa->setup_hooks();
 
-		( $this->make( Hooks::class ) )->setup_hooks();
+		($this->container->make(Hooks::class))->setup_hooks();
 
-		( $this->make( HelpTab::class ) )->setup_hooks();
-		( $this->make( Settings::class ) )->setup_hooks();
-		( $this->make( Cron::class ) )->setup_hooks();
-		( $this->make( YandexIndexNow::class ) )->setup_hooks();
-		( $this->make( BingIndexNow::class ) )->setup_hooks();
-		( $this->make( SeznamIndexNow::class ) )->setup_hooks();
-		( $this->make( IndexNow::class ) )->setup_hooks();
+		($this->container->make(Settings::class))->setup_hooks();
+		($this->container->make(Cron::class))->setup_hooks();
+		($this->container->make(YandexIndexNow::class))->setup_hooks();
+		($this->container->make(BingIndexNow::class))->setup_hooks();
+		($this->container->make(SeznamIndexNow::class))->setup_hooks();
+		($this->container->make(NaverIndexNow::class))->setup_hooks();
+		($this->container->make(IndexNow::class))->setup_hooks();
 
-		( $this->make( YandexWebmaster::class ) )->setup_hooks();
-		( $this->make( BingWebmaster::class ) )->setup_hooks();
-		( $this->make( GoogleWebmaster::class ) )->setup_hooks();
+		add_action('plugins_loaded', function () {
+			if (!defined('CRAWLWP_DETACH_LIBSODIUM')) {
+				($this->container->make(UpsellAdminPages::class));
+			}
+		});
+
+		$GLOBALS['CRAWLWP_YANDEX_WEBMASTER'] = $this->container->make(YandexWebmaster::class);
+		$GLOBALS['CRAWLWP_BING_WEBMASTER'] = $this->container->make(BingWebmaster::class);
+		$GLOBALS['CRAWLWP_GOOGLE_WEBMASTER'] = $this->container->make(GoogleWebmaster::class);
+
+		$GLOBALS['CRAWLWP_YANDEX_WEBMASTER']->setup_hooks();
+		$GLOBALS['CRAWLWP_BING_WEBMASTER']->setup_hooks();
+		$GLOBALS['CRAWLWP_GOOGLE_WEBMASTER']->setup_hooks();
 	}
 
 	/**
 	 * Setup hooks.
 	 */
-	public function setup_hooks() {
-		add_filter( 'plugin_action_links', [ $this, 'add_settings_link' ], 10, 2 );
-		add_action( 'admin_menu', [ $this, 'add_log_menu_page' ] );
-		add_action( 'template_redirect', [ $this, 'parse_incoming_request' ] );
-		add_filter( 'set_screen_option_logs_per_page', [ $this, 'set_screen_option' ], 10, 3 );
-		add_action( 'admin_init', [ $this, 'maybe_upgrade' ] );
-		register_activation_hook( MIHDAN_INDEX_NOW_FILE, [ $this, 'activate_plugin' ] );
+	public function setup_hooks()
+	{
+		add_filter('plugin_action_links', [$this, 'add_settings_link'], 10, 2);
+		add_filter('set_screen_option_logs_per_page', [$this, 'set_screen_option'], 10, 3);
+		add_action('admin_init', [$this, 'maybe_upgrade']);
+
+		add_filter('removable_query_args', [$this, 'removable_query_args']);
+
+		if (class_exists('\Mihdan\IndexNow\Dependencies\PAnD')) {
+			// persist admin notice dismissal initialization
+			add_action('admin_init', ['\Mihdan\IndexNow\Dependencies\PAnD', 'init']);
+			add_action('wp_ajax_dismiss_admin_notice', ['\Mihdan\IndexNow\Dependencies\PAnD', 'dismiss_admin_notice']);
+		}
+
+		// Add last update column. Registered late so the filtered post types are used.
+		add_action('admin_init', [$this, 'register_last_update_column']);
+
+		register_activation_hook(CRAWLWP_FILE, [$this, 'activate_plugin']);
+		register_deactivation_hook(CRAWLWP_FILE, [$this, 'deactivate_plugin']);
+
+		// Multisite.
+		add_filter('wpmu_drop_tables', [$this, 'drop_site_tables'], 10, 2);
+		add_action('wp_insert_site', [$this, 'add_site_tables']);
+	}
+
+	public function register_last_update_column(): void
+	{
+		if ( ! Indexing::is_on('show_last_update_column', 'general')) {
+			return;
+		}
+
+		foreach (Indexing::get_post_types() as $post_type) {
+			add_filter("manage_{$post_type}_posts_columns", [$this, 'add_last_update_column']);
+			add_action("manage_{$post_type}_posts_custom_column", [$this, 'add_last_update_column_content'], 10, 2);
+		}
+
+		add_action('admin_head', [$this, 'add_css_for_column']);
+	}
+
+	public function removable_query_args($args = [])
+	{
+		$args[] = 'settings-updated';
+		$args[] = 'settings-added';
+		$args[] = 'license';
+
+		return $args;
+	}
+
+	/**
+	 * Drop the plugin tables together with the core tables when a site is deleted.
+	 *
+	 * @param string[] $tables  Tables WordPress is about to drop.
+	 * @param int      $site_id Site ID.
+	 *
+	 * @return string[]
+	 */
+	public function drop_site_tables($tables, $site_id = 0): array
+	{
+		global $wpdb;
+
+		$prefix = $wpdb->get_blog_prefix((int)$site_id);
+
+		foreach (['crawlwp_log', 'crawlwp_redirects', 'crawlwp_404_log', 'index_now_log'] as $table) {
+			$tables[$table] = $prefix . $table;
+		}
+
+		return (array)$tables;
+	}
+
+	/**
+	 * Add site tables when creating a site.
+	 *
+	 * @param WP_Site $new_site Site ID.
+	 *
+	 * @return void
+	 */
+	public function add_site_tables(WP_Site $new_site): void
+	{
+		switch_to_blog($new_site->id);
+		$this->create_tables();
+		restore_current_blog();
+	}
+
+	public function add_css_for_column(): void
+	{
+		?>
+		<style>
+			.column-crawlwp_last_update {
+				width: 8em;
+			}
+
+			.column-crawlwp_last_update img {
+				vertical-align: bottom;
+			}
+		</style>
+		<?php
+	}
+
+	public function add_last_update_column(array $columns): array
+	{
+		$columns['crawlwp_last_update'] = sprintf(
+			'<span class="dashicons dashicons-share" title="%s"></span>',
+			__('CrawlWP: Last Index Submission Date', 'mihdan-index-now')
+		);
+
+		return $columns;
+	}
+
+	public function add_last_update_column_content(string $column_name, int $post_id): void
+	{
+		if ($column_name !== 'crawlwp_last_update') {
+			return;
+		}
+
+		$last_update = (int)get_post_meta($post_id, Indexing::LAST_UPDATE_META, true);
+
+		if ($last_update === 0) {
+			return;
+		}
+
+		echo esc_html(date('d.m.Y H:i', $last_update));
 	}
 
 	/**
@@ -134,125 +255,152 @@ class Main {
 	 *
 	 * @param string $status Status.
 	 * @param string $option Option name.
-	 * @param string $value  Option value.
+	 * @param string $value Option value.
 	 *
 	 * @return int
 	 */
-	public function set_screen_option( $status, $option, $value ) {
-		return (int) $value;
+	public function set_screen_option($status, $option, $value): int
+	{
+		return (int)$value;
 	}
 
 	/**
 	 * Fired on plugin activate.
 	 */
-	public function activate_plugin() {
-		$this->create_tables();
-	}
-
-	private function drop_tables() {
+	public function activate_plugin($network_wide)
+	{
 		global $wpdb;
 
-		$sql = "DROP TABLE IF EXISTS {$wpdb->base_prefix}index_now_log";
-		$wpdb->query( $sql );
+		if (is_multisite() && $network_wide) {
+			$this->for_each_site(function () {
+				$this->create_tables();
+				$this->activate_site();
+			});
+		} else {
+			$this->create_tables();
+			$this->activate_site();
+		}
 	}
 
-	private function create_tables() {
+	/**
+	 * Fired on plugin deactivation: clear this plugin's scheduled events.
+	 */
+	public function deactivate_plugin($network_wide)
+	{
+		if (is_multisite() && $network_wide) {
+			$this->for_each_site([$this, 'clear_scheduled_events']);
+		} else {
+			$this->clear_scheduled_events();
+		}
+	}
+
+	public function clear_scheduled_events(): void
+	{
+		$bg_identifier = 'wp_' . get_current_blog_id() . '_crawlwp_bg_process';
+
+		$hooks = [
+			Cron::EVENT_NAME,
+			Hooks::DELAYED_POST_EVENT,
+			Hooks::DELAYED_TERM_EVENT,
+			'crawlwp_backfill_robots_index_meta',
+			'crawlwp_redirects_flush_hits',
+			'crawlwp_404_prune',
+			$bg_identifier . '_cron',
+			$bg_identifier . '_cron_custom_healthcheck',
+		];
+
+		foreach ($hooks as $hook) {
+			wp_unschedule_hook($hook);
+		}
+	}
+
+	/**
+	 * Run a callback on every site of the network, paging through them.
+	 */
+	private function for_each_site(callable $callback): void
+	{
+		$offset = 0;
+
+		do {
+			$site_ids = get_sites(['fields' => 'ids', 'number' => 100, 'offset' => $offset]);
+
+			foreach ($site_ids as $site_id) {
+				switch_to_blog($site_id);
+				$callback();
+				restore_current_blog();
+			}
+
+			$offset += 100;
+		} while (count($site_ids) === 100);
+	}
+
+	/**
+	 * Per-site activation tasks.
+	 *
+	 * Persists the SEO feature-gate default once (so FeatureGate::is_enabled()
+	 * stays a side-effect-free read on every later request) and rebuilds the
+	 * rewrite rules the virtual llms.txt endpoint relies on.
+	 */
+	private function activate_site(): void
+	{
+		FeatureGate::maybe_persist_default();
+		add_option(Notifications::KNOWN_POST_TYPES_KEY, Notifications::get_accessible_post_types(), '', false);
+
+		// Flushing here would store the rules of the request's own site (and,
+		// after switch_to_blog(), the wrong site); WordPress rebuilds them on the next load instead.
+		delete_option('rewrite_rules');
+	}
+
+	private function create_tables(bool $upgrade = false)
+	{
 		global $wpdb;
 
+		$table_name = $wpdb->prefix . 'crawlwp_log';
 		$charset_collate = $wpdb->get_charset_collate();
 
-		$sql = "CREATE TABLE {$wpdb->base_prefix}index_now_log (
-    			log_id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+		if ($upgrade || $wpdb->get_var("SHOW TABLES LIKE '{$table_name}'") !== $table_name) {
+			$sql = "CREATE TABLE {$wpdb->prefix}crawlwp_log (
+    			log_id bigint(20) NOT NULL AUTO_INCREMENT,
     			created_at datetime NOT NULL DEFAULT '0000-00-00 00:00:00',
-    			level enum('emergency','alert','critical','error','warning','notice','info','debug') NOT NULL DEFAULT 'debug',
-    			search_engine enum('index-now','yandex-index-now','yandex-webmaster','bing-index-now','bing-webmaster','site','google-webmaster') NOT NULL DEFAULT 'site',
-    			direction enum('incoming','outgoing','internal') NOT NULL DEFAULT 'incoming',
-    			status_code INT(11) unsigned NOT NULL,
+    			level varchar(255) NOT NULL DEFAULT 'debug',
+    			search_engine varchar(255) NOT NULL DEFAULT 'site',
+    			direction varchar(255) NOT NULL DEFAULT 'incoming',
+    			status_code INT(11) NOT NULL DEFAULT 0,
     			message text NOT NULL,
     			PRIMARY KEY (log_id)
 				) {$charset_collate};";
 
-		dbDelta( $sql );
+			dbDelta($sql);
+
+			Utils::set_db_version(Utils::get_plugin_version());
+		}
 	}
 
-	public function maybe_upgrade() {
-		$db_version     = Utils::get_db_version();
+	public function maybe_upgrade()
+	{
+		DBUpdates::get_instance()->maybe_update();
+
+		// Upgrades from a version that predates the feature gate never had the
+		// option written; record the decision now instead of on every request.
+		FeatureGate::maybe_persist_default();
+
+		$db_version = Utils::get_db_version();
 		$plugin_version = Utils::get_plugin_version();
 
-		if ( version_compare( $db_version, '2.0.0', '<' ) ) {
-			$this->migrate_to_2_0_0();
+		if (version_compare($db_version, $plugin_version, '<')) {
+			$this->create_tables(true);
+			flush_rewrite_rules();
 		}
-
-		if ( version_compare( $db_version, '2.3.0', '<' ) ) {
-			$this->migrate_to_2_3_0();
-		}
-
-		if ( version_compare( $db_version, '2.4.0', '<' ) ) {
-			$this->migrate_to_2_4_0();
-		}
-	}
-
-	private function migrate_to_2_0_0() {
-		$this->drop_tables();
-		$this->create_tables();
-		Utils::set_db_version( '2.0.0' );
-	}
-
-	private function migrate_to_2_3_0() {
-		global $wpdb;
-
-		$sql = sprintf(
-			"ALTER TABLE %s MODIFY COLUMN search_engine enum('index-now','yandex-index-now','yandex-webmaster','bing-index-now','bing-webmaster','site','google-webmaster') NOT NULL DEFAULT 'site'",
-			$this->logger->get_logger_table_name()
-		);
-		$wpdb->query( $sql );
-		Utils::set_db_version( '2.3.0' );
-	}
-
-	private function migrate_to_2_4_0() {
-		global $wpdb;
-
-		$sql = sprintf(
-			"ALTER TABLE %s MODIFY COLUMN search_engine enum('index-now','yandex-index-now','yandex-webmaster','bing-index-now','bing-webmaster','site','google-webmaster','seznam-index-now') NOT NULL DEFAULT 'site'",
-			$this->logger->get_logger_table_name()
-		);
-		$wpdb->query( $sql );
-		Utils::set_db_version( '2.4.0' );
-	}
-
-	/**
-	 * Add log menu page for dashboard.
-	 */
-	public function add_log_menu_page() {
-
-		if ( ! $this->is_logging_enabled() ) {
-			return;
-		}
-
-		$hook = add_submenu_page(
-			MIHDAN_INDEX_NOW_SLUG,
-			'Log',
-			'Log',
-			'manage_options',
-			MIHDAN_INDEX_NOW_SLUG . '-log',
-			[ $this, 'render_log_page' ]
-		);
-
-		add_action(
-			"load-$hook",
-			function () {
-				$GLOBALS[ MIHDAN_INDEX_NOW_PREFIX . '_log' ] = $this->make( Log_List_Table::class );
-			}
-		);
 	}
 
 	/**
 	 * Render log menu page for dashboard.
 	 */
-	public function render_log_page() {
+	public function render_log_page()
+	{
 		?>
 		<div class="wrap">
-			<h2><?php esc_html_e( get_admin_page_title(), 'mihdan-index-now' ); ?></h2>
+			<h2><?php esc_html_e(get_admin_page_title(), 'mihdan-index-now'); ?></h2>
 			<form action="" method="post">
 				<?php
 				/**
@@ -260,7 +408,7 @@ class Main {
 				 *
 				 * @var WP_List_Table $table
 				 */
-				$table = $GLOBALS[ MIHDAN_INDEX_NOW_PREFIX . '_log' ];
+				$table = $GLOBALS[CRAWLWP_PREFIX . '_log'];
 				$table->display();
 				?>
 			</form>
@@ -271,60 +419,26 @@ class Main {
 	/**
 	 * Add plugin action links
 	 *
-	 * @param array  $actions Default actions.
+	 * @param array $actions Default actions.
 	 * @param string $plugin_file Plugin file.
 	 *
 	 * @return array
 	 */
-	public function add_settings_link( $actions, $plugin_file ) {
-		if ( Utils::get_plugin_basename() === $plugin_file ) {
+	public function add_settings_link($actions, $plugin_file)
+	{
+		if (Utils::get_plugin_basename() === $plugin_file) {
 			$actions[] = sprintf(
 				'<a href="%s">%s</a>',
-				admin_url( 'admin.php?page=' . Utils::get_plugin_slug() ),
-				esc_html__( 'Settings', 'mihdan-index-now' )
+				admin_url('admin.php?page=' . Utils::get_plugin_slug()),
+				esc_html__('Settings', 'mihdan-index-now')
 			);
 		}
 
 		return $actions;
 	}
 
-	private function is_logging_enabled(): bool {
-		return $this->wposa->get_option( 'enable', 'logs', 'on' ) === 'on';
-	}
-
-	/**
-	 * Parse incoming request.
-	 */
-	public function parse_incoming_request() { return;
-
-		$actual_link = ( is_ssl() ? "https" : "http" ) . "://{$_SERVER['HTTP_HOST']}{$_SERVER['REQUEST_URI']}";
-		$post_id     = url_to_postid( $actual_link );
-
-		if ( $post_id === 0 ) {
-			return;
-		}
-
-		$data = [
-			'post_id'       => $post_id,
-			'status_code'   => 200,
-			'search_engine' => 'yandex',
-			'direction'     => 'incoming',
-		];
-
-		$this->logger->debug( 'Бот запросил страницу<br>' . Utils::get_user_agent(), $data );
-	}
-
-	/**
-	 * Google Webmaster ping.
-	 *
-	 * @param WP_Post $post WP_Post unstance.
-	 */
-	public function google_webmaster_ping( WP_Post $post ) {
-		$url = 'https://www.google.com/webmasters/sitemaps/ping?sitemap=%s';
-		$url = sprintf( $url, site_url( 'sitemap_index.xml' ) );
-		wp_remote_get( $url );
-
-		$url = sprintf( $url, site_url( 'sitemap.xml' ) );
-		wp_remote_get( $url );
+	private function is_logging_enabled(): bool
+	{
+		return $this->wposa->get_option('enable', 'logs', 'on') === 'on';
 	}
 }
